@@ -70,10 +70,18 @@ export function smartChargingOf(dev) {
     const a = dev.attributes || {};
     const num = (v) => (v == null || v === '' || isNaN(Number(v)) ? null : Number(v));
     const status = a.status || '';
-    const active = a.bil != null && a.ferdig_tid != null;
+    // Prognosen på dagtid (nov 2026) har også bil + ferdig_tid, men er IKKE aktiv smartlading
+    const forecast = a.prognose === true;
+    const active = !forecast && a.bil != null && a.ferdig_tid != null;
     return {
         status,
         active,
+        forecast,
+        forecastSoc: num(a.batteri_estimert_pct),
+        chargeHours: num(a.ladetid_timer),
+        nightStart: a.natt_start || null,
+        marginMin: num(a.margin_min),
+        tariffMarginMin: num(a.margin_natt_tariff_min),
         car: a.bil || null,
         socStart: num(a.batteri_start_pct),
         socLast: num(a.batteri_sist_pct),
@@ -104,6 +112,103 @@ export function cheapUntilText(s) {
     if (!m) return String(s);
     const day = DAY_NB[m[1].slice(0, 3).toLowerCase()];
     return day ? `${day} ${m[2]}` : String(s);
+}
+
+// ── Ladeplan for natta ─────────────────────────────────────────────────────────────────────
+// Svarer på «er bilen klar i morgen tidlig?». To kilder i samme sensor:
+// • forecast (dag-tariff, bil tilkoblet, `prognose: true`, nov 2026): integrasjonens prognose ved
+//   FULL nattstrøm fra natt_start – ladetid_timer, margin_min mot fristen (negativ = rekker ikke,
+//   da er anbefalt_start satt) og margin_natt_tariff_min mot natt-tariffens slutt. Tidligst mulig
+//   ferdig-tid: smartladingen strekker i praksis ladingen mot fristen. Derfor er margin / «rekker
+//   det» hovedbudskapet, ikke klokkeslettet.
+// • night (smartladingen er aktiv): anslaget ved valgt strøm mot fristen (timer_til_ferdig /
+//   timer_til_frist). Ikke på fridag (fristen gjelder ikke) eller når behovet er dekket.
+// Alle tidspunkt regnes som Date fra sensorens oppdateringstid + varighet/margin, så vi slipper
+// å gjette døgn fra «HH:MM». null når det ikke finnes noen plan (eller behovet er 0).
+export const PLAN_TIGHT_MIN = 15;
+const MIN = 60000, HOUR = 3600000;
+
+// Første «HH:MM» etter `after` (valgfri engelsk ukedag «Mon» må stemme)
+const DAY_INDEX = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 };
+function clockAfter(hhmm, after, dayAbbr) {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || '').trim());
+    if (!m) return null;
+    const want = dayAbbr ? DAY_INDEX[String(dayAbbr).slice(0, 3).toLowerCase()] : undefined;
+    const d = new Date(after);
+    d.setHours(Number(m[1]), Number(m[2]), 0, 0);
+    for (let i = 0; i < 8; i++) {
+        if (d >= after && (want == null || d.getDay() === want)) return d;
+        d.setDate(d.getDate() + 1);
+    }
+    return null;
+}
+
+export function chargePlanOf(smart, now = new Date()) {
+    if (!smart) return null;
+    const anchor = smart.updatedAt || now;
+    let plan = null;
+
+    if (smart.forecast) {
+        if (smart.chargeHours == null || !(smart.chargeHours > 0) || smart.marginMin == null) return null;
+        // natt_start er «22:00» i kveld (eller «nå» hvis vinduet alt er åpent)
+        const floor = new Date(anchor.getTime() - MIN);
+        const start = clockAfter(smart.nightStart, floor) || anchor;
+        const done = new Date(start.getTime() + smart.chargeHours * HOUR);
+        const deadline = new Date(done.getTime() + smart.marginMin * MIN);
+        plan = {
+            kind: 'forecast', start, done, deadline,
+            marginMin: smart.marginMin,
+            tariffEnd: smart.tariffMarginMin != null ? new Date(done.getTime() + smart.tariffMarginMin * MIN) : null,
+            recommendedStart: smart.marginMin < 0 ? new Date(deadline.getTime() - smart.chargeHours * HOUR) : null,
+            hours: smart.chargeHours, needKwh: smart.needKwh, socFrom: smart.forecastSoc, amps: null,
+        };
+    } else if (smart.active && !smart.freeDay && !smart.needCovered && smart.hoursLeft != null && smart.deadlineHours != null) {
+        const done = new Date(anchor.getTime() + smart.hoursLeft * HOUR);
+        const deadline = new Date(anchor.getTime() + smart.deadlineHours * HOUR);
+        const [day, clock] = String(smart.cheapUntil || '').trim().split(/\s+/);
+        plan = {
+            kind: 'night', start: anchor, done, deadline,
+            marginMin: Math.round((deadline - done) / MIN),
+            tariffEnd: clock ? clockAfter(clock, anchor, day) : null,
+            recommendedStart: null,
+            hours: smart.hoursLeft, needKwh: smart.remainingKwh, socFrom: null, amps: smart.targetAmps,
+        };
+    }
+    if (!plan) return null;
+
+    plan.now = now;
+    plan.car = smart.car;
+    plan.socTo = smart.limit;
+    plan.readyClock = smart.readyTime || clockText(plan.deadline);
+    plan.makesDeadline = plan.marginMin >= 0;
+    plan.tone = plan.marginMin < 0 ? 'late' : plan.marginMin < PLAN_TIGHT_MIN ? 'tight' : 'ok';
+    plan.tariffMarginMin = plan.tariffEnd ? Math.round((plan.tariffEnd - plan.done) / MIN) : null;
+    plan.makesTariff = plan.tariffMarginMin == null ? null : plan.tariffMarginMin >= 0;
+    plan.cheapUntilText = cheapUntilText(smart.cheapUntil);
+    return plan;
+}
+
+export const clockText = (date) => (date ? date.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' }) : '');
+
+// 95 → «1 t 35 min», 30 → «30 min», 120 → «2 t»
+export function durationText(minutes) {
+    const min = Math.abs(Math.round(minutes));
+    if (min < 60) return `${min} min`;
+    const h = Math.floor(min / 60), m = min % 60;
+    return m ? `${h} t ${m} min` : `${h} t`;
+}
+
+// Merket øverst i planen: «Rekker 05:00» / «Knapp margin» / «Rekker ikke 05:00»
+export const planVerdictText = (plan) => (
+    plan.tone === 'late' ? `Rekker ikke ${plan.readyClock}`
+        : plan.tone === 'tight' ? `Knapp margin til ${plan.readyClock}`
+            : `Rekker ${plan.readyClock}`);
+
+// Kort tekst til sammendrag (header, lader-kort): «lades i natt, ferdig ≈ 04:30» / «rekker ikke 05:00»
+export function planShortText(plan) {
+    if (!plan) return '';
+    if (!plan.makesDeadline) return `rekker ikke ${plan.readyClock} (ferdig ≈ ${clockText(plan.done)})`;
+    return plan.kind === 'forecast' ? `lades i natt, ferdig ≈ ${clockText(plan.done)}` : `ferdig ≈ ${clockText(plan.done)}`;
 }
 
 const ampsText = (smart) => (smart?.targetAmps != null ? `${Math.round(smart.targetAmps)} A` : '');
@@ -139,6 +244,8 @@ export function loadManagerRowText(lm) {
         if (smart.catchingUp) return `Tar igjen etter ${smart.readyTime}${a ? ` · ${a}` : ''}`;
         return `Smartlading${a ? ` ${a}` : ''} · ${smart.estimatedClock ? `klar ≈ ${smart.estimatedClock}` : `ferdig ${smart.readyTime}`}`;
     }
+    // Dagtid med bil tilkoblet: prognosen forteller når smartladingen tar over
+    if (smart?.forecast && smart.nightStart) return `${lm.stateText || 'Dagnivå'} · smartlading fra ${smart.nightStart}`;
     const main = smart?.status && smart.status !== 'ikke natt' && smart.status !== 'av' ? prettyStatus(smart.status) : lm.stateText;
     return [main, lm.tariff ? `tariff ${lm.tariff}` : ''].filter(Boolean).join(' · ') || 'Lader etter tariffplanen';
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Car, Settings, X, Zap, Moon, Sun, ChevronUp, ChevronDown } from 'lucide-react';
+import { Car, Settings, X, Zap, Moon, Sun, ChevronUp, ChevronDown, AlertTriangle } from 'lucide-react';
 import { useHomey } from '../context/HomeyContext';
 import { useLayout } from './music/musicUtils';
 import { CheckboxRow, ShowOptionsGroup } from './SettingsControls';
@@ -16,7 +16,7 @@ import {
     allChargers, buildVehicleList, chargerKey, chargerSummary, findChargingVehicle, findPageCharger, formatClock, vehicleKey, vehicleName, vehicleSummary,
     chargeFinish, kwhPerPctOf, haSocMatches, FINISH_LABEL,
 } from '../services/vehicle';
-import { findLoadManager, allOverrideSelects } from '../services/load-manager';
+import { findLoadManager, allOverrideSelects, chargePlanOf, planShortText, planVerdictText } from '../services/load-manager';
 import { formatPower } from '../services/climate';
 import '../styles/vehicle-page.css';
 
@@ -69,9 +69,17 @@ export default function VehiclePage({ page }) {
     // Ved eget anslag vises også framskrevet batteri-% («≈ 78 %»); bilens rapporterte verdi
     // beholdes som batteryReported og vises i utvidet visning.
     const estimatedSoc = finish?.socEstimate ?? null;
+    // Ladeplan for natta fra Strømstyring (prognose på dagtid / smartladingens anslag om natten).
+    // Legges på bilen når planen gjelder den; laderens utvidede visning viser den uansett.
+    // Hører til Strømstyring og følger samme visningsvalg.
+    const showPlan = settings.showLoadManager !== false;
+    const plan = chargePlanOf(lm?.smart);
+    const carPlan = showPlan && plan && rawChargingCar && haSocMatches({ pct: 0, car: plan.car }, rawChargingCar) ? plan : null;
+    const withPlan = carPlan ? { ...rawCars, [chargingKey]: { ...rawChargingCar, plan: carPlan } } : rawCars;
     const cars = finish
         ? { ...rawCars, [chargingKey]: {
             ...rawChargingCar,
+            plan: carPlan,
             timeToFull: finish.time, finishSource: finish.source, finishRemainingKwh: finish.remainingKwh, finishAmps: finish.amps ?? null,
             finishDeadline: finish.deadline ?? null,
             ...(estimatedSoc != null ? { battery: estimatedSoc, batteryReported: rawChargingCar.battery, batteryEstimated: true } : {}),
@@ -80,7 +88,7 @@ export default function VehiclePage({ page }) {
                 ? { range: rawChargingCar.range * estimatedSoc / rawChargingCar.battery, rangeReported: rawChargingCar.range, rangeEstimated: true }
                 : {}),
         } }
-        : rawCars;
+        : withPlan;
 
     // Nedtelling («om 1 t 20 min») og ferdig-tid må tikke selv om ingen sensor endres
     const [, setTick] = useState(0);
@@ -105,12 +113,15 @@ export default function VehiclePage({ page }) {
     // Header: «Tesla lader · 61 % → 80 % · ferdig 06:30» / «Ingen lader · Tesla 61 %»
     let summary = '';
     const chargingCar = chargingVehicle ? cars[chargingKey] : null;
+    const forecastPlan = chargingCar?.plan?.kind === 'forecast' ? chargingCar.plan : null;
     if (chargingCar && (chargingCar.isCharging || ch?.charging)) {
         summary = `${nameOf(chargingVehicle)} lader`;
         if (chargingCar.battery != null) summary += ` · ${chargingCar.batteryEstimated ? '≈ ' : ''}${Math.round(chargingCar.battery)} %${chargingCar.limit != null ? ` → ${Math.round(chargingCar.limit)} %` : ''}`;
-        if (chargingCar.timeToFull) summary += ` · ${(FINISH_LABEL[chargingCar.finishSource] || 'Ferdig').toLowerCase().replace(' (bilens anslag)', '')} ${formatClock(chargingCar.timeToFull)}`;
+        // Dagtid: bilens eget anslag gjelder dagnivået (6 A) – planen for natta er det som teller
+        if (forecastPlan) summary += ` · ${planShortText(forecastPlan)}`;
+        else if (chargingCar.timeToFull) summary += ` · ${(FINISH_LABEL[chargingCar.finishSource] || 'Ferdig').toLowerCase().replace(' (bilens anslag)', '')} ${formatClock(chargingCar.timeToFull)}`;
     } else if (chargingCar) {
-        summary = `${nameOf(chargingVehicle)} står på laderen · ${chargingCar.stateInfo?.text || ch?.statusText || ''}`;
+        summary = `${nameOf(chargingVehicle)} står på laderen · ${forecastPlan ? planShortText(forecastPlan) : (chargingCar.stateInfo?.text || ch?.statusText || '')}`;
     } else if (ch?.connected) {
         summary = `Laderen: ${ch.statusText}`;
     } else {
@@ -120,17 +131,16 @@ export default function VehiclePage({ page }) {
 
     const totalPower = ch?.charging ? ch.power : 0;
     const tariff = settings.showTariff !== false ? lm?.tariff : null;
-
     const detail = openCharger ? (
         <ChargerDetail
             charger={charger} summary={ch} car={chargingCar} carName={chargingVehicle ? nameOf(chargingVehicle) : ''}
-            lm={lm} lmAction={lmAction} ctl={ctl} devices={devices} settings={settings}
+            lm={lm} lmAction={lmAction} plan={showPlan ? plan : null} ctl={ctl} devices={devices} settings={settings}
             onClose={close} onOpenVehicle={() => chargingKey && setOpenKey(chargingKey)}
         />
     ) : openVehicle ? (
         <VehicleDetail
             vehicle={openVehicle} car={cars[vehicleKey(openVehicle)]} name={nameOf(openVehicle)}
-            onCharger={vehicleKey(openVehicle) === chargingKey} chargerSummary={ch} lm={lm}
+            onCharger={vehicleKey(openVehicle) === chargingKey} chargerSummary={ch} lm={lm} lmAction={lmAction}
             ctl={ctl} settings={settings} onSettingsChange={patchSettings} onClose={close}
         />
     ) : null;
@@ -155,6 +165,9 @@ export default function VehiclePage({ page }) {
                             <strong>{page?.name || 'Biler'}</strong>
                             <span>{summary}</span>
                         </div>
+                        {showPlan && plan && !plan.makesDeadline && (
+                            <div className="climate-pill vp-plan-pill" data-testid="plan-pill"><AlertTriangle size={13} /> {planVerdictText(plan)}</div>
+                        )}
                         {tariff && (
                             <div className={`climate-pill vp-tariff is-${tariff}`}>
                                 {tariff === 'natt' ? <Moon size={13} /> : <Sun size={13} />} {tariff === 'natt' ? 'Natt-tariff' : tariff === 'dag' ? 'Dag-tariff' : tariff}

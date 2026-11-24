@@ -342,6 +342,129 @@
 
 .vp-line.is-ok { color: var(--vp-charging); }
 
+.vp-line.is-warn { color: var(--color-warning, #f59e0b); }
+.vp-line.is-late { color: var(--color-error, #ef4444); }
+.vp-line-dim { opacity: 0.75; }
+
+/* ── Ladeplan i natt (tidslinje i utvidet visning) ───── */
+.vp-plan {
+    --plan-ok: var(--vp-charging);
+    --plan-tight: var(--color-warning, #f59e0b);
+    --plan-late: var(--color-error, #ef4444);
+}
+
+.vp-plan-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.vp-plan-verdict {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+}
+
+.vp-plan-verdict.is-ok { color: var(--plan-ok); background: color-mix(in srgb, var(--plan-ok) 15%, transparent); }
+.vp-plan-verdict.is-tight { color: var(--plan-tight); background: color-mix(in srgb, var(--plan-tight) 15%, transparent); }
+.vp-plan-verdict.is-late { color: var(--plan-late); background: color-mix(in srgb, var(--plan-late) 15%, transparent); }
+
+.vp-plan-line { padding: 2px 0; }
+
+.vp-plan-above,
+.vp-plan-below {
+    position: relative;
+    height: 1.25rem;
+    font-size: 0.74rem;
+    color: var(--color-text-tertiary);
+}
+
+.vp-plan-above span,
+.vp-plan-below span {
+    position: absolute;
+    white-space: nowrap;
+    line-height: 1.25rem;
+}
+
+.vp-plan-above span { bottom: 0; }
+.vp-plan-below span { top: 0; }
+.vp-plan-above span[data-align="right"],
+.vp-plan-below span[data-align="right"] { transform: translateX(-100%); }
+.vp-plan-above span.is-deadline { color: var(--color-text-secondary); font-weight: 600; }
+.vp-plan-below span.is-strong { color: var(--color-text-primary); font-weight: 600; }
+
+.vp-plan-track {
+    position: relative;
+    height: 16px;
+    margin: 3px 0;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.vp-plan-track i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+}
+
+.vp-plan-track i:first-child { border-radius: 8px 0 0 8px; }
+
+.vp-plan-track i.is-wait {
+    background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.14) 0 3px, transparent 3px 8px);
+    background-size: auto 2px;
+    background-repeat: repeat-x;
+    background-position: 0 50%;
+}
+
+.vp-plan-track i.is-charge { background: var(--plan-ok); border-radius: 4px; }
+.vp-plan-track i.is-over { background: var(--plan-late); border-radius: 0 4px 4px 0; }
+
+.vp-plan-track i.is-margin {
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--plan-ok) 30%, transparent) 0 4px, transparent 4px 8px);
+}
+
+.vp-plan-track i.is-margin.is-tight {
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--plan-tight) 40%, transparent) 0 4px, transparent 4px 8px);
+}
+
+.vp-plan-track b {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--color-text-primary);
+}
+
+.vp-plan-track b.is-late { background: var(--plan-late); }
+.vp-plan-track b.is-tariff { top: 0; bottom: 0; background: none; border-left: 2px dotted var(--color-text-tertiary); }
+
+.vp-plan-warn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-size: 0.86rem;
+    line-height: 1.35;
+    background: color-mix(in srgb, var(--plan-late) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--plan-late) 35%, transparent);
+}
+
+.vp-plan-warn > span { flex: 1; min-width: 0; }
+.vp-plan-tight { color: var(--plan-tight); }
+.vp-plan-late { color: var(--plan-late); }
+.vp-plan-pill { color: var(--color-warning, #f59e0b); }
+
 /* Klimaraden på kortet */
 .vp-cl {
     display: flex;

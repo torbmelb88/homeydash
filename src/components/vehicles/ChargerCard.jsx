@@ -3,6 +3,7 @@ import { Zap, Plug, BatteryCharging, Lock, WifiOff, ChevronRight, Car } from 'lu
 import { AmpsPicker, LoadManagerRow, fmt0, stop } from './shared';
 import { formatClock, chargerKey, FINISH_LABEL } from '../../services/vehicle';
 import { formatPower } from '../../services/climate';
+import { planShortText } from '../../services/load-manager';
 import DeviceImage from '../DeviceImage';
 
 const TONE_ICON = { charging: Zap, connected: Plug, done: BatteryCharging, idle: Plug };
@@ -17,7 +18,8 @@ export default function ChargerCard({ charger, summary: s, car, carName, lm, lmA
     const sub = [];
     if (car) {
         sub.push(`${carName} er tilkoblet`);
-        if (car.timeToFull && car.isCharging) sub.push(`${(FINISH_LABEL[car.finishSource] || 'Ferdig').toLowerCase().replace(' (bilens anslag)', '')} ${formatClock(car.timeToFull)}`);
+        if (car.plan?.kind === 'forecast') sub.push(planShortText(car.plan));
+        else if (car.timeToFull && car.isCharging) sub.push(`${(FINISH_LABEL[car.finishSource] || 'Ferdig').toLowerCase().replace(' (bilens anslag)', '')} ${formatClock(car.timeToFull)}`);
     } else if (s.connected) {
         sub.push('Bil tilkoblet');
     } else if (s.lastSession != null && Number(s.lastSession) > 0) {

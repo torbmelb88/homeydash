@@ -3,7 +3,10 @@ import { X, Zap, Plug, BatteryCharging, Lock, Unlock, Car, ChevronRight, WifiOff
 import MiniPowerGraph from '../TileContent/MiniPowerGraph';
 import { AmpsPicker, BatteryBar, Group, LoadManagerRow, Stats, fmt0, fmt1 } from './shared';
 import { formatClock, formatUntil, chargerKey, FINISH_LABEL } from '../../services/vehicle';
-import { smartStatusText, houseModeText } from '../../services/load-manager';
+import { smartStatusText, houseModeText, planShortText } from '../../services/load-manager';
+import ChargePlan from './ChargePlan';
+
+const capitalize = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 import { meterReadings, formatPower } from '../../services/climate';
 import DeviceImage from '../DeviceImage';
 
@@ -11,7 +14,7 @@ const TONE_ICON = { charging: Zap, connected: Plug, done: BatteryCharging, idle:
 
 // Utvidet visning for laderen: ladestrøm, Strømstyring, kabellås, bilen som henger på,
 // forbruk per periode (Energikostnad-sensorene med samme prefiks), fasestrømmer og effektgraf.
-export default function ChargerDetail({ charger, summary: s, car, carName, lm, lmAction, ctl, devices, settings, onClose, onOpenVehicle }) {
+export default function ChargerDetail({ charger, summary: s, car, carName, lm, lmAction, plan, ctl, devices, settings, onClose, onOpenVehicle }) {
     const Icon = TONE_ICON[s.tone] || Plug;
     const limit = ctl.capOf(charger, 'available_current_limit', s.limit);
     const limitPending = ctl.isPending(charger, 'available_current_limit', s.limit);
@@ -80,6 +83,8 @@ export default function ChargerDetail({ charger, summary: s, car, carName, lm, l
                     </Group>
                 )}
 
+                <ChargePlan plan={plan} lmAction={lmAction} />
+
                 <Group label="Bil på laderen">
                     {car ? (
                         <button type="button" className="vp-car-mini" onClick={onOpenVehicle}>
@@ -91,7 +96,8 @@ export default function ChargerDetail({ charger, summary: s, car, carName, lm, l
                             </div>
                             <BatteryBar battery={car.battery} limit={car.limit} charging={car.isCharging} />
                             <div className="vp-car-mini-sub">
-                                {car.isCharging && car.timeToFull
+                                {car.plan?.kind === 'forecast' ? capitalize(planShortText(car.plan))
+                                    : car.isCharging && car.timeToFull
                                     ? `${FINISH_LABEL[car.finishSource] || 'Ferdig'} ${formatClock(car.timeToFull)}${formatUntil(car.timeToFull) ? ` (${formatUntil(car.timeToFull)})` : ''}${car.finishRemainingKwh != null ? ` · ${car.finishRemainingKwh.toFixed(1)} kWh igjen` : ''}`
                                     : car.stateInfo?.text || 'Tilkoblet'}
                                 {car.range != null && ` · ${Math.round(car.range)} ${car.rangeUnit}`}

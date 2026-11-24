@@ -1,5 +1,6 @@
 import React from 'react';
-import { Car, Clock, Moon, Lock, Unlock, MapPin, Thermometer, Power, Fan, ChevronRight, Zap, Route } from 'lucide-react';
+import { Car, Clock, Moon, Lock, Unlock, MapPin, Thermometer, Power, Fan, ChevronRight, Zap, Route, AlertTriangle } from 'lucide-react';
+import { clockText, durationText } from '../../services/load-manager';
 import TempStepper from '../TempStepper';
 import { BatteryBar, fmt1, stop } from './shared';
 import { climateKindOf, formatClock, formatUntil, locationText, reportedText, vehicleKey, FINISH_LABEL, isSmartFinish, isBluelinkVehicle, climateOptionsOf } from '../../services/vehicle';
@@ -49,7 +50,15 @@ export default function VehicleCard({ vehicle, car, name, onCharger, ctl, settin
 
     // Linjen under batteriet: ferdig-tid når det lades, ellers bilens egen ladestatus
     let line;
-    if (car.isCharging && car.timeToFull) {
+    // Dagtid på laderen: Strømstyring sin prognose for natta («er bilen klar i morgen?») går foran
+    // bilens eget anslag, som gjelder dagnivået (6 A)
+    const plan = onCharger && car.plan?.kind === 'forecast' ? car.plan : null;
+    if (plan) {
+        const rec = plan.recommendedStart;
+        line = plan.makesDeadline
+            ? <><Moon size={13} /> Lades i natt {clockText(plan.start)} → ≈ {clockText(plan.done)}<span className="vp-line-dim"> · {durationText(plan.marginMin)} margin</span></>
+            : <><AlertTriangle size={13} /> Rekker ikke {plan.readyClock} · ferdig ≈ {clockText(plan.done)}{rec && rec > plan.now ? ` · start ${clockText(rec)}` : ''}</>;
+    } else if (car.isCharging && car.timeToFull) {
         line = <><Clock size={13} /> {FINISH_LABEL[car.finishSource] || 'Ferdig'} {formatClock(car.timeToFull)}{formatUntil(car.timeToFull) ? ` (${formatUntil(car.timeToFull)})` : ''}
             {car.finishRemainingKwh != null && ` · ${car.finishRemainingKwh.toFixed(1)} kWh igjen`}
             {!isSmartFinish(car.finishSource) && car.chargerPower > 0 && ` · ${(car.chargerPower / 1000).toFixed(1)} kW`}
@@ -98,7 +107,7 @@ export default function VehicleCard({ vehicle, car, name, onCharger, ctl, settin
                 {car.range != null && <span className="vp-batt-range" title={car.rangeEstimated ? `Anslag – bilen meldte ${Math.round(car.rangeReported)} ${car.rangeUnit}` : undefined}>{car.rangeEstimated ? '≈ ' : ''}{Math.round(car.range)} {car.rangeUnit}</span>}
             </div>
             <BatteryBar battery={car.battery} limit={ctl.capOf(vehicle, 'vehicle_charge_limit')} charging={car.isCharging} />
-            <div className={`vp-line${car.isCharging ? ' is-ok' : ''}`}>{line}</div>
+            <div className={`vp-line${plan ? (plan.tone === 'late' ? ' is-late' : plan.tone === 'tight' ? ' is-warn' : ' is-ok') : car.isCharging ? ' is-ok' : ''}`} data-testid={plan ? 'plan-line' : undefined}>{line}</div>
 
             {climateKind != null && (
                 <div className={`vp-cl${climateOn ? ' is-on' : ''}`} onClick={stop} onPointerDown={stop}>

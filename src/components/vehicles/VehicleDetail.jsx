@@ -5,13 +5,18 @@ import { BatteryBar, Group, Stats, LevelPicker, Toggle, PRESET_LABEL, SEAT_LABEL
 import { climateKindOf, formatClock, formatUntil, locationText, vehicleKey, FINISH_LABEL, isSmartFinish, isBluelinkVehicle, climateOptionsOf } from '../../services/vehicle';
 import { smartStatusText } from '../../services/load-manager';
 import { climateLimits } from './VehicleCard';
+import ChargePlan from './ChargePlan';
 import DeviceImage from '../DeviceImage';
 
 const LIMIT_PRESETS = [50, 60, 70, 80, 90, 100];
 
 // Utvidet visning for én bil: lading (ladegrense, start/stopp i bilen), kupéklima, seter/ratt,
 // status og detaljer. Bygges av det bilen faktisk har – bil nr. 2 får bare sine egne grupper.
-export default function VehicleDetail({ vehicle, car, name, onCharger, chargerSummary: ch, lm, ctl, settings, onSettingsChange, onClose }) {
+export default function VehicleDetail({ vehicle, car, name, onCharger, chargerSummary: ch, lm, lmAction, ctl, settings, onSettingsChange, onClose }) {
+    // Ladeplan for natta (Strømstyring). På dagtid gjelder bilens eget ferdig-anslag dagnivået
+    // (6 A) og skjules til fordel for planen.
+    const plan = onCharger ? car.plan : null;
+    const forecast = plan?.kind === 'forecast';
     const caps = vehicle.capabilitiesObj || {};
     const climateKind = climateKindOf(vehicle);
     const climateOn = climateKind != null && !!ctl.capOf(vehicle, 'vehicle_climate_on');
@@ -106,7 +111,7 @@ export default function VehicleDetail({ vehicle, car, name, onCharger, chargerSu
 
             <div className="climate-detail-body">
                 {/* ── Lading ─────────────────────────────────────────── */}
-                <Group label={car.isCharging && car.timeToFull ? `Lading · ferdig ${formatClock(car.timeToFull)}` : 'Lading'}>
+                <Group label={forecast ? 'Lading' : car.isCharging && car.timeToFull ? `Lading · ferdig ${formatClock(car.timeToFull)}` : 'Lading'}>
                     <div className="vp-batt">
                         <span className="vp-batt-big">{car.battery != null ? `${car.batteryEstimated ? '≈ ' : ''}${Math.round(car.battery)} %` : '–'}</span>
                         {limit != null && <span className="vp-batt-lim">→ {Math.round(limit)} %</span>}
@@ -179,8 +184,8 @@ export default function VehicleDetail({ vehicle, car, name, onCharger, chargerSu
                         { label: 'Effekt', value: car.isCharging && car.chargerPower > 0 ? `${(car.chargerPower / 1000).toFixed(1)} kW${car.chargerCurrent ? ` · ${Math.round(car.chargerCurrent)} A` : ''}` : null },
                         { label: 'Lagt til denne økta', value: car.energyAdded != null && (car.isCharging || car.state === 'complete') ? `${Number(car.energyAdded).toFixed(1)} kWh` : null },
                         { label: 'Ladehastighet', value: car.isCharging && car.chargeRate > 0 ? `${Math.round(car.chargeRate)} ${car.chargeRateUnit}` : null },
-                        { label: FINISH_LABEL[car.finishSource] || 'Ferdig', value: car.isCharging && car.timeToFull ? `${formatClock(car.timeToFull)}${formatUntil(car.timeToFull) ? ` (${formatUntil(car.timeToFull)})` : ''}` : null },
-                        { label: 'Gjenstår', value: car.isCharging && car.finishRemainingKwh != null ? `${car.finishRemainingKwh.toFixed(1)} kWh${isSmartFinish(car.finishSource) ? ' · Strømstyring' : car.finishSource === 'estimate' ? ' · anslag' : ''}` : null },
+                        { label: FINISH_LABEL[car.finishSource] || 'Ferdig', value: !forecast && car.isCharging && car.timeToFull ? `${formatClock(car.timeToFull)}${formatUntil(car.timeToFull) ? ` (${formatUntil(car.timeToFull)})` : ''}` : null },
+                        { label: 'Gjenstår', value: !forecast && car.isCharging && car.finishRemainingKwh != null ? `${car.finishRemainingKwh.toFixed(1)} kWh${isSmartFinish(car.finishSource) ? ' · Strømstyring' : car.finishSource === 'estimate' ? ' · anslag' : ''}` : null },
                         // Planens frist (klar-tiden) ved siden av anslaget – bare når anslaget er en annen tid
                         { label: 'Frist i planen', value: car.isCharging && car.finishSource === 'smart' && car.finishDeadline && Math.abs(car.finishDeadline - car.timeToFull) > 5 * 60000 ? `${formatClock(car.finishDeadline)} · Strømstyring` : null },
                         { label: 'Bilen meldte', value: car.batteryEstimated && car.batteryReported != null ? `${Math.round(car.batteryReported)} %${car.rangeEstimated ? ` · ${Math.round(car.rangeReported)} ${car.rangeUnit}` : ''}` : null },
@@ -190,6 +195,8 @@ export default function VehicleDetail({ vehicle, car, name, onCharger, chargerSu
                     {onCharger && car.isCharging && smartStatusText(lm?.smart) && <div className="climate-tiny">Smartlading: {smartStatusText(lm.smart)}</div>}
                     {!onCharger && !car.isCharging && <div className="climate-tiny">Bilen står ikke på laderen hjemme.</div>}
                 </Group>
+
+                <ChargePlan plan={plan} lmAction={lmAction} />
 
                 {/* ── Kupéklima: kun status (Kona via Pleos) ─────────── */}
                 {climateKind === 'status' && (

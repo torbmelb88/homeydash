@@ -4,7 +4,7 @@ import { useHomey } from '../../context/HomeyContext';
 import useIsMobile from '../../hooks/useIsMobile';
 import { findChargingVehicle, vehicleSummary, allVehicles, formatClock, formatUntil, locationText } from '../../services/vehicle';
 import { meterReadings } from '../../services/climate';
-import { findLoadManager, OVERRIDE_UNLESS_CRITICAL, OVERRIDE_LABEL, loadManagerRowText } from '../../services/load-manager';
+import { findLoadManager, OVERRIDE_UNLESS_CRITICAL, OVERRIDE_LABEL, loadManagerRowText, chargePlanOf, clockText, durationText } from '../../services/load-manager';
 import DeviceImage from '../DeviceImage';
 
 // Zaptec mode values → norsk statustekst + stil
@@ -233,8 +233,11 @@ const EVChargerTile = ({ tile, device, expanded }) => {
 
     // Bilens egen status (brukes i kortet); laderens status er hovedstatus
     const carStateText = car?.stateInfo?.text || (car?.cableConnected ? 'Tilkoblet' : '');
-    const carFinishText = car?.timeToFull && car.isCharging ? formatClock(car.timeToFull) : '';
-    const carUntilText = car?.timeToFull && car.isCharging ? formatUntil(car.timeToFull) : '';
+    // Dagtid: Strømstyring sin prognose for natta går foran bilens anslag (som gjelder dagnivået)
+    const nightPlan = car ? chargePlanOf(lm?.smart) : null;
+    const forecastPlan = nightPlan?.kind === 'forecast' ? nightPlan : null;
+    const carFinishText = forecastPlan ? '' : car?.timeToFull && car.isCharging ? formatClock(car.timeToFull) : '';
+    const carUntilText = forecastPlan ? '' : car?.timeToFull && car.isCharging ? formatUntil(car.timeToFull) : '';
 
     // ── EXPANDED VIEW ─────────────────────────────────────────────────────────
     if (expanded) {
@@ -387,6 +390,13 @@ const EVChargerTile = ({ tile, device, expanded }) => {
                                 )}
                                 {carFinishText && (
                                     <span><Clock size={13} /> Ferdig {carFinishText}{carUntilText ? ` (${carUntilText})` : ''}</span>
+                                )}
+                                {forecastPlan && (
+                                    <span style={forecastPlan.makesDeadline ? undefined : { color: 'var(--color-warning, #f59e0b)' }}>
+                                        <Clock size={13} /> {forecastPlan.makesDeadline
+                                            ? `I natt ${clockText(forecastPlan.start)} → ≈ ${clockText(forecastPlan.done)} · ${durationText(forecastPlan.marginMin)} margin`
+                                            : `Rekker ikke ${forecastPlan.readyClock} · ferdig ≈ ${clockText(forecastPlan.done)}`}
+                                    </span>
                                 )}
                                 {car.isCharging && car.chargeRate != null && car.chargeRate > 0 && (
                                     <span><Gauge size={13} /> {Math.round(car.chargeRate)} {car.chargeRateUnit}</span>
@@ -582,6 +592,11 @@ const EVChargerTile = ({ tile, device, expanded }) => {
                         +{sessionEnergy.toFixed(2)} kWh
                         {showCarCompact && carFinishText && (
                             <span style={{ marginLeft: '6px', opacity: 0.8 }}>· ferdig {carFinishText}</span>
+                        )}
+                        {showCarCompact && forecastPlan && (
+                            <span style={{ marginLeft: '6px', opacity: 0.8, color: forecastPlan.makesDeadline ? undefined : 'var(--color-warning, #f59e0b)' }}>
+                                · {forecastPlan.makesDeadline ? `ferdig ≈ ${clockText(forecastPlan.done)} i natt` : `rekker ikke ${forecastPlan.readyClock}`}
+                            </span>
                         )}
                         {settings.showCostCurrent && costCurrent > 0 && (
                             <span style={{ marginLeft: '6px', opacity: 0.8 }}>· {costCurrent.toFixed(1)} kr/h</span>
