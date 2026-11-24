@@ -83,7 +83,13 @@ export function findPowerDevice(devices, d, settings = {}) {
     }
     const objectId = keyOf(d).split('.')[1];
     if (!objectId) return null;
-    return devices.find(x => isPowerCandidate(x) && (keyOf(x).split('.')[1] || '').includes(objectId)) || null;
+    // Prefiks-treff, ikke «inneholder»: living_room_heat_pump skal ikke treffe
+    // tech_outlet_basement_living_room_heat_pump_*
+    const matches = (x) => {
+        const o = keyOf(x).split('.')[1] || '';
+        return [objectId, `tech_outlet_${objectId}`].some(p => o === p || o.startsWith(`${p}_`));
+    };
+    return devices.find(x => isPowerCandidate(x) && matches(x)) || null;
 }
 
 // Effekt for en enhet: tilknyttet måler foretrekkes (den måler hele apparatet på stikkontakten)
@@ -92,28 +98,33 @@ export const powerCapOf = (d, meter) => meter?.capabilitiesObj?.measure_power ||
 // Energi- og kostnadstall. «Energikostnad»-integrasjonen legger måneds-/årssensorene på en EGEN
 // sensor-only HA-enhet («Outlet Kjellerstue Kostnad») som aldri blir composite, så de finnes
 // bare som frittstående enheter. De deler prefiks med effektsensoren:
-// sensor.<prefiks>_power ↔ sensor.<prefiks>_energy_monthly / _total_cost_monthly / ...
+// sensor.<prefiks>_power ↔ sensor.<prefiks>_consumption_monthly / _total_cost_monthly / ...
 const METER_SENSORS = {
-    energy_daily: '_energy_daily',
-    energy_monthly: '_energy_monthly',
-    energy_prev_month: '_energy_prev_month',
-    energy_ytd: '_energy_ytd',
+    energy_daily: '_consumption_today',
+    energy_monthly: '_consumption_monthly',
+    energy_prev_month: '_consumption_prev_month',
+    energy_ytd: '_consumption_ytd',
     cost_monthly: '_total_cost_monthly',
     cost_prev_month: '_total_cost_prev_month',
     cost_ytd: '_total_cost_ytd',
 };
+// Energikostnad vinner over enhetens egne tellere for disse (berederens egne
+// månedssensorer ruller på UTC-døgn); dagstallet tar enhetens egen først.
+const PREFER_COST_SENSOR = new Set(['energy_monthly', 'energy_prev_month', 'energy_ytd', 'cost_monthly', 'cost_prev_month', 'cost_ytd']);
 
 export function meterReadings(devices, d, meter) {
     const powerEntity = powerCapOf(d, meter)?.entity_id || '';
     const prefix = powerEntity.startsWith('sensor.') ? powerEntity.slice(7).replace(/_power$/, '') : null;
     const out = {};
     for (const [capId, suffix] of Object.entries(METER_SENSORS)) {
-        let v = meter?.capabilitiesObj?.[capId]?.value ?? d.capabilitiesObj?.[capId]?.value;
-        if (v == null && prefix) {
+        const own = meter?.capabilitiesObj?.[capId]?.value ?? d.capabilitiesObj?.[capId]?.value;
+        let tracked = null;
+        if (prefix && (own == null || PREFER_COST_SENSOR.has(capId))) {
             const sensor = devices.find(x => x.id === `sensor.${prefix}${suffix}`);
             const n = parseFloat(sensor?.state);
-            if (!isNaN(n)) v = n;
+            if (!isNaN(n)) tracked = n;
         }
+        const v = PREFER_COST_SENSOR.has(capId) ? (tracked ?? own) : (own ?? tracked);
         if (v != null) out[capId] = v;
     }
     return out;

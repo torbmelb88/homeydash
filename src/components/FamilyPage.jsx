@@ -1729,11 +1729,11 @@ function ApplianceBanner({ devices }) {
 }
 
 // ─── Økonomi-stripe ───────────────────────────────────────────────────────
-// Viser økonomisensorer fra HA (entity_id-prefix sensor.okonomiflyt).
+// Viser økonomisensorer fra HA (entity_id-prefix sensor.finance_).
 // Hvilke som vises velges i Økonomi-fanen i sideinnstillingene; uten lagret
 // valg vises alle sensorer som matcher prefixet.
 
-const ECONOMY_ENTITY_PREFIX = 'sensor.okonomiflyt';
+const ECONOMY_ENTITY_PREFIX = 'sensor.finance_';
 
 // Dynamisk månedsnavn: REST-sensorene i HA har et fast friendly_name («Oppgjør forrige
 // måned Torbjørn») og et attributt `month` («2026-08»). Uttrykkene «forrige måned» /

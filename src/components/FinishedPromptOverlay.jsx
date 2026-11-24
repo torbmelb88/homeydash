@@ -23,11 +23,11 @@ import { hassAPI } from '../services/hass-api';
  */
 
 export const ACK_ENTITY_BY_KIND = {
-    dishwasher: 'input_text.dashboard_kvittering_oppvaskmaskin',
-    dryer: 'input_text.dashboard_kvittering_torketrommel',
-    washer: 'input_text.dashboard_kvittering_vaskemaskin',
-    waste: 'input_text.dashboard_kvittering_renovasjon',
-    blades: 'input_text.dashboard_kvittering_robotklipper',
+    dishwasher: 'input_text.global_dashboard_receipt_dishwasher',
+    dryer: 'input_text.global_dashboard_receipt_dryer',
+    washer: 'input_text.global_dashboard_receipt_washer',
+    waste: 'input_text.global_dashboard_receipt_waste',
+    blades: 'input_text.global_dashboard_receipt_lawn_mower',
 };
 
 const parseRecord = (raw) => {

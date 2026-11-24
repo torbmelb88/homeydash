@@ -810,11 +810,13 @@ export const applyEntityUpdateToDevice = (device, entityState) => {
                     addCap('energy_monthly', isNaN(val) ? 0 : val, 'kWh');
                 } else if (obj.endsWith('_cost_current')) {
                     addCap('cost_current', isNaN(val) ? 0 : val, 'kr/h');
-                } else if (obj.endsWith('_energy_prev_month')) {
+                } else if (obj.endsWith('_consumption_monthly')) {
+                    addCap('energy_monthly', isNaN(val) ? 0 : val, 'kWh');
+                } else if (obj.endsWith('_consumption_prev_month')) {
                     addCap('energy_prev_month', isNaN(val) ? 0 : val, 'kWh');
-                } else if (obj.endsWith('_energy_ytd')) {
+                } else if (obj.endsWith('_consumption_ytd')) {
                     addCap('energy_ytd', isNaN(val) ? 0 : val, 'kWh');
-                } else if (/_(power_cost|capacity_cost|grid_tariff)_/.test(obj)) {
+                } else if (/_(electricity_cost|capacity_tariff_cost|energy_tariff_cost)_/.test(obj)) {
                     // Energikostnad-integrasjonen deler kostnaden i kraft/nettleie/kapasitet —
                     // kun total_cost_* skal inn (ellers overskrev de hverandre som cost_monthly)
                 } else if (obj.endsWith('_cost_daily')) {
@@ -837,7 +839,7 @@ export const applyEntityUpdateToDevice = (device, entityState) => {
             } else if (domain === 'switch') {
                 if (obj.endsWith('_cable_lock')) {
                     addCap('cable_permanent_lock', value === 'on', null, 'boolean');
-                } else if (obj === 'outdoor_car_charger' || obj === 'ev_charger') {
+                } else if (obj === 'outdoor_car_charger' || obj === 'ev_charger' || obj.endsWith('_car_charger_charging')) {
                     addCap('charging_button', value === 'on', null, 'boolean');
                 }
             } else if (domain === 'number') {
@@ -927,11 +929,11 @@ export const applyEntityUpdateToDevice = (device, entityState) => {
                     addCap('measure_voltage', isNaN(val) ? 0 : val, 'V');
                 } else if (obj.endsWith('_current')) {
                     addCap('measure_current', isNaN(val) ? 0 : val, 'A');
-                } else if (obj.endsWith('_energy_monthly')) {
+                } else if (obj.endsWith('_consumption_monthly')) {
                     addCap('energy_monthly', isNaN(val) ? 0 : val, 'kWh');
-                } else if (obj.endsWith('_energy_prev_month')) {
+                } else if (obj.endsWith('_consumption_prev_month')) {
                     addCap('energy_prev_month', isNaN(val) ? 0 : val, 'kWh');
-                } else if (obj.endsWith('_energy_ytd')) {
+                } else if (obj.endsWith('_consumption_ytd')) {
                     addCap('energy_ytd', isNaN(val) ? 0 : val, 'kWh');
                 } else if (obj.endsWith('_total_cost_monthly')) {
                     addCap('cost_monthly', isNaN(val) ? 0 : val, 'kr');
@@ -1532,7 +1534,7 @@ export const applyEntityUpdateToDevice = (device, entityState) => {
                 } else if (attr.device_class === 'monetary') {
                     if (obj.endsWith('_cost_current')) addCap('cost_current', isNaN(val) ? 0 : val, 'kr/h');
                     else if (obj.endsWith('_cost_daily')) addCap('cost_daily', isNaN(val) ? 0 : val, 'kr');
-                    else if (obj.endsWith('_cost_monthly')) addCap('cost_monthly', isNaN(val) ? 0 : val, 'kr');
+                    else if (obj.endsWith('_cost_monthly') && !/_(electricity_cost|capacity_tariff_cost|energy_tariff_cost)_/.test(obj)) addCap('cost_monthly', isNaN(val) ? 0 : val, 'kr');
                     else if (obj.endsWith('_cost_total')) addCap('cost_total', isNaN(val) ? 0 : val, 'kr');
                 }
             }
@@ -1720,17 +1722,21 @@ export const groupEntitiesByDevice = (entities, apiData = {}) => {
             ))
         );
 
+        // Strømstyring-enheten har entiteter som global_load_manager_outdoor_car_charger_state:
+        // de inneholder enhetsnavnene den styrer, men er verken lader eller bereder
+        const isLoadManager = deviceEntities.some(e => (e.entity_id.split('.')[1] || '').startsWith('global_load_manager_'));
+
         // --- Water heater detection ---
         // Matches devices whose entities all contain 'water_heater' in the object_id,
         // even when no formal water_heater domain entity exists (e.g. NIBE, Ariston integrations)
         const isWaterHeater = !isWasher && (
             primaryDomain === 'water_heater' ||
             deviceEntities.every(e => e.entity_id.split('.')[1]?.includes('water_heater'))
-        );
+        ) && !isLoadManager;
 
         // --- EV charger detection ---
         // Matches devices where at least one entity contains 'car_charger' or 'ev_charger' in the object_id
-        const isEVCharger = !isWasher && !isWaterHeater && deviceEntities.some(e => {
+        const isEVCharger = !isWasher && !isWaterHeater && !isLoadManager && deviceEntities.some(e => {
             const obj = e.entity_id.split('.')[1] || '';
             return obj.includes('car_charger') || obj.includes('ev_charger');
         });

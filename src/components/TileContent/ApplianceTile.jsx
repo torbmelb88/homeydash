@@ -157,12 +157,12 @@ const ApplianceTile = ({ tile, device, expanded = false }) => {
     const alertSalt = washDevice?.capabilitiesObj?.alarm_salt?.value === true;
     const alertRinseAid = washDevice?.capabilitiesObj?.alarm_rinse_aid?.value === true;
 
-    // Tabletteller — counter-helper i HA (counter.oppvasktabletter), trekkes
+    // Tabletteller — counter-helper i HA (counter.kitchen_dishwasher_tablets), trekkes
     // ned av automasjon ved hver ny syklus. Auto-detekteres på entity-id.
     const tabletDevice = useMemo(() => {
         if (kind !== 'dishwasher') return null;
         return devices.find(d => typeof d.id === 'string' &&
-            d.id.startsWith('counter.') && d.id.includes('tablett')) || null;
+            d.id.startsWith('counter.') && d.id.includes('tablet')) || null;
     }, [devices, kind]);
     const tabletCount = tabletDevice ? parseInt(tabletDevice.state, 10) : NaN;
     const tabletsLow = !isNaN(tabletCount) && tabletCount <= 3;

@@ -15,7 +15,7 @@ export const ENERGY_BAR_COLORS = [
 // ── Oppdagelse av kostnadsenheter i HA ──────────────────────────────────────
 
 // Finn eksakt entity-ID for en kostnadsentitet ved å filtrere på "Kostnad" i friendly name.
-// Løser navnekonflikter der HA auto-renamer (f.eks. _energy_monthly_2) fordi en annen sensor
+// Løser navnekonflikter der HA auto-renamer (f.eks. _consumption_monthly_2) fordi en annen sensor
 // med samme navn allerede eksisterer.
 function findCostEntity(entities, prefix, partialSuffix) {
     const base = `sensor.${prefix}_${partialSuffix}`;
@@ -30,12 +30,12 @@ function findCostEntity(entities, prefix, partialSuffix) {
 }
 
 // Lesbart stedsnavn fra entity-prefix som fallback når HA-sone ikke finnes.
-// Eks: "tech_outlet_basement_heat_pump" → "Kjeller", "bathroom_floor_heating" → "Bad"
+// Eks: "tech_outlet_basement_living_room_heat_pump" → "Kjellerstue", "bathroom_floor_heating" → "Bad"
 function locationFromPrefix(prefix) {
-    const STRIP_SUFFIXES = ['_floor_heating','_heat_pump','_washing_machine','_dishwasher','_water_heater','_car_charger','_multisplit'];
+    const STRIP_SUFFIXES = ['_floor_heating','_heat_pump','_frost_guard','_washing_machine','_washer','_dishwasher','_water_heater','_car_charger','_multisplit','_tv'];
     const TRANSLATIONS = {
         bathroom: 'Bad', laundry_room: 'Vaskerom', guest_room: 'Gjesterom',
-        toilet: 'Toalett', basement: 'Kjeller', living_room: 'Stue',
+        toilet: 'Toalett', basement: 'Kjeller', basement_living_room: 'Kjellerstue', living_room: 'Stue',
         kitchen: 'Kjøkken', bedroom: 'Soverom', hallway: 'Gang', garage: 'Garasje',
         outdoor: 'Utendørs', office: 'Kontor', attic: 'Loft',
     };
@@ -59,10 +59,10 @@ export function discoverEnergyCostDevices() {
         result.push({
             prefix, name, area,
             entities: {
-                monthly:    { energy: e('energy_monthly'),    power: p('power_cost_monthly'),    grid: p('grid_tariff_monthly'),    capacity: p('capacity_cost_monthly'),    total: eid },
-                ytd:        { energy: e('energy_ytd'),        power: p('power_cost_ytd'),        grid: p('grid_tariff_ytd'),        capacity: p('capacity_cost_ytd'),        total: p('total_cost_ytd') },
-                prev_month: { energy: e('energy_prev_month'), power: p('power_cost_prev_month'), grid: p('grid_tariff_prev_month'), capacity: p('capacity_cost_prev_month'), total: p('total_cost_prev_month') },
-                prev_year:  { energy: e('energy_prev_year'),  power: p('power_cost_prev_year'),  grid: p('grid_tariff_prev_year'),  capacity: p('capacity_cost_prev_year'),  total: p('total_cost_prev_year') },
+                monthly:    { energy: e('consumption_monthly'),    power: p('electricity_cost_monthly'),    grid: p('energy_tariff_cost_monthly'),    capacity: p('capacity_tariff_cost_monthly'),    total: eid },
+                ytd:        { energy: e('consumption_ytd'),        power: p('electricity_cost_ytd'),        grid: p('energy_tariff_cost_ytd'),        capacity: p('capacity_tariff_cost_ytd'),        total: p('total_cost_ytd') },
+                prev_month: { energy: e('consumption_prev_month'), power: p('electricity_cost_prev_month'), grid: p('energy_tariff_cost_prev_month'), capacity: p('capacity_tariff_cost_prev_month'), total: p('total_cost_prev_month') },
+                prev_year:  { energy: e('consumption_prev_year'),  power: p('electricity_cost_prev_year'),  grid: p('energy_tariff_cost_prev_year'),  capacity: p('capacity_tariff_cost_prev_year'),  total: p('total_cost_prev_year') },
             },
         });
     });

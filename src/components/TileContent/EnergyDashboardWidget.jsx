@@ -39,7 +39,7 @@ const HOUSE_NIGHT = (period) => ({
 const DEVICE_NIGHT = (prefix, period) => ({
     share:    `sensor.${prefix}_night_share_${period}`,
     savings:  `sensor.${prefix}_night_savings_${period}`,
-    nightKwh: `sensor.${prefix}_energy_night_rate_${period}`,
+    nightKwh: `sensor.${prefix}_consumption_night_rate_${period}`,
 });
 
 const NIGHT_COLOR = '#6366f1';
@@ -133,18 +133,18 @@ function resolveDeviceEntities(dev, period) {
     if (dev.entities?.[period]) return dev.entities[period];
     if (period === 'monthly') {
         return {
-            energy:   dev.entityEnergy       || `sensor.${dev.prefix}_energy_monthly`,
-            power:    dev.entityPowerCost    || `sensor.${dev.prefix}_power_cost_monthly`,
-            grid:     dev.entityGridTariff   || `sensor.${dev.prefix}_grid_tariff_monthly`,
-            capacity: dev.entityCapacityCost || `sensor.${dev.prefix}_capacity_cost_monthly`,
+            energy:   dev.entityEnergy       || `sensor.${dev.prefix}_consumption_monthly`,
+            power:    dev.entityPowerCost    || `sensor.${dev.prefix}_electricity_cost_monthly`,
+            grid:     dev.entityGridTariff   || `sensor.${dev.prefix}_energy_tariff_cost_monthly`,
+            capacity: dev.entityCapacityCost || `sensor.${dev.prefix}_capacity_tariff_cost_monthly`,
             total:    dev.entityTotal        || `sensor.${dev.prefix}_total_cost_monthly`,
         };
     }
     return {
-        energy:   `sensor.${dev.prefix}_energy_${period}`,
-        power:    `sensor.${dev.prefix}_power_cost_${period}`,
-        grid:     `sensor.${dev.prefix}_grid_tariff_${period}`,
-        capacity: `sensor.${dev.prefix}_capacity_cost_${period}`,
+        energy:   `sensor.${dev.prefix}_consumption_${period}`,
+        power:    `sensor.${dev.prefix}_electricity_cost_${period}`,
+        grid:     `sensor.${dev.prefix}_energy_tariff_cost_${period}`,
+        capacity: `sensor.${dev.prefix}_capacity_tariff_cost_${period}`,
         total:    `sensor.${dev.prefix}_total_cost_${period}`,
     };
 }

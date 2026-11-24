@@ -3,6 +3,9 @@ import {
     getFirestore, collection, doc,
     getDoc, getDocs, setDoc, deleteDoc, writeBatch
 } from 'firebase/firestore';
+import { migrateIds, migrateLocalKeys } from './id-migrations';
+
+migrateLocalKeys();
 
 const firebaseConfig = {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -119,7 +122,7 @@ class Storage {
         const scopedCol = this._col(collectionName);
         const key = id ? `${collectionName}_${id}` : collectionName;
         const localData = localStorage.getItem(key);
-        if (localData) return JSON.parse(localData);
+        if (localData) return this._migrated(collectionName, JSON.parse(localData), id);
 
         if (!db) return id ? null : [];
 
@@ -129,18 +132,32 @@ class Storage {
                 if (!snap.exists()) return null;
                 const data = { id: snap.id, ...snap.data() };
                 localStorage.setItem(key, JSON.stringify(data));
-                return data;
+                return this._migrated(collectionName, data, id);
             } else {
                 const snap = await getDocs(collection(db, scopedCol));
                 const data = snap.docs.map(d => ({ id: d.id, ...d.data() }));
                 data.sort((a, b) => (a._order ?? 999999) - (b._order ?? 999999));
                 localStorage.setItem(collectionName, JSON.stringify(data));
-                return data;
+                return this._migrated(collectionName, data, id);
             }
         } catch (e) {
             if (e.code !== 'permission-denied') console.warn('Firebase read failed:', e);
             return id ? null : [];
         }
+    }
+
+    // Lagrede HA-ID-er som er døpt om (se id-migrations.js) byttes ut og skrives tilbake,
+    // både lokalt og til Firestore.
+    async _migrated(collectionName, data, id) {
+        const [migrated, changed] = migrateIds(data);
+        if (!changed) return data;
+        try {
+            if (Array.isArray(migrated)) await this.set(collectionName, migrated);
+            else return await this.set(collectionName, migrated, id);
+        } catch (e) {
+            console.warn('ID-migrering kunne ikke lagres:', e);
+        }
+        return migrated;
     }
 
     async set(collectionName, data, id = null) {
@@ -230,6 +247,7 @@ class Storage {
     }
 
     async importData(data) {
+        [data] = migrateIds(data);
         const scopedPages = this._col('pages');
         const scopedTiles = this._col('tiles');
         const scopedSettings = this._col('settings');

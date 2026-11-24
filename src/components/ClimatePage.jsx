@@ -13,7 +13,7 @@ import {
 } from '../services/climate';
 import '../styles/climate-page.css';
 
-const OUTDOOR_ENTITY = 'sensor.utetemperatur_skygge';
+const OUTDOOR_ENTITY = 'sensor.outdoor_shade_temperature';
 
 // Utetemperatur til headeren: skygge-sensoren (se OutdoorTempTile) hvis den finnes,
 // ellers laveste utedel-måling fra varmepumpene (utedeler i sol måler for høyt).
