@@ -10,6 +10,7 @@ import * as calApi from '../services/ha-calendar-api';
 import * as todoistApi from '../services/todoist-api';
 import { useHomey } from '../context/HomeyContext';
 import { storage } from '../services/storage';
+import { ECONOMY_ENTITY_PREFIX } from '../services/ha-entities';
 import '../styles/family-page.css';
 
 // Credentials and settings stored separately from pages array so they sync
@@ -1733,7 +1734,6 @@ function ApplianceBanner({ devices }) {
 // Hvilke som vises velges i Økonomi-fanen i sideinnstillingene; uten lagret
 // valg vises alle sensorer som matcher prefixet.
 
-const ECONOMY_ENTITY_PREFIX = 'sensor.finance_';
 
 // Dynamisk månedsnavn: REST-sensorene i HA har et fast friendly_name («Oppgjør forrige
 // måned Torbjørn») og et attributt `month` («2026-08»). Uttrykkene «forrige måned» /

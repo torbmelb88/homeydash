@@ -11,14 +11,15 @@ import useClimateControl from '../hooks/useClimateControl';
 import {
     buildClimateSections, climateStatus, defaultNameOf, findPowerDevice, formatPower, formatTemp, isPowerCandidate, keyOf, powerCapOf,
 } from '../services/climate';
+import { haId, OUTDOOR_SHADE_TEMPERATURE } from '../services/ha-entities';
 import '../styles/climate-page.css';
 
-const OUTDOOR_ENTITY = 'sensor.outdoor_shade_temperature';
 
 // Utetemperatur til headeren: skygge-sensoren (se OutdoorTempTile) hvis den finnes,
 // ellers laveste utedel-måling fra varmepumpene (utedeler i sol måler for høyt).
 const outdoorTempOf = (devices, climateDevices) => {
-    const sensor = devices.find(d => d.id === OUTDOOR_ENTITY || d.entityId === OUTDOOR_ENTITY);
+    const outdoorId = haId(OUTDOOR_SHADE_TEMPERATURE);
+    const sensor = devices.find(d => d.id === outdoorId || d.entityId === outdoorId);
     const v = parseFloat(sensor?.capabilitiesObj?.measure_temperature?.value ?? sensor?.state);
     if (!isNaN(v)) return v;
     const units = climateDevices

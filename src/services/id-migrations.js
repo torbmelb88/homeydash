@@ -1,15 +1,55 @@
-// Engangsmigrering av lagrede Home Assistant-ID-er.
+// Migrering av lagrede Home Assistant-ID-er.
 //
-// Når entiteter døpes om i HA (navnestandard-opprydding nov. 2026) peker lagrede fliser,
-// sideinnstillinger og energioppsett fortsatt på de gamle ID-ene. Tabellen i
-// entity-id-renames.json (gammel → ny) brukes på alt som leses fra localStorage/Firestore,
-// og resultatet skrives tilbake, så hver klient rydder sin egen cache første gang den laster.
+// Når entiteter døpes om i HA peker lagrede fliser, sideinnstillinger og energioppsett fortsatt
+// på de gamle ID-ene. To kilder til «gammel → ny» brukes på alt som leses fra localStorage og
+// Firestore, og resultatet skrives tilbake:
+//
+//  1. Den faste tabellen entity-id-renames.json (navnestandard-oppryddingen nov. 2026).
+//  2. Den automatiske tabellen fra entity-rename-tracker.js: HAs entitetsregister gir hver
+//     entitet en id som overlever omdøping, så dashbordet oppdager nye omdøpinger selv og deler
+//     dem mellom klientene. Kopien i localStorage gjør at den er på plass før HA er tilkoblet.
+//
 // Idempotent: allerede migrerte data gir ingen endring.
 import renames from './entity-id-renames.json';
 
 const IDS = renames.ids || {};
 const PREFIXES = renames.prefixes || {};
 const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
+
+const DYNAMIC_KEY = 'haEntityRenames';
+let DYNAMIC = {};
+try {
+    const stored = JSON.parse(localStorage.getItem(DYNAMIC_KEY) || '{}');
+    if (stored && typeof stored === 'object' && !Array.isArray(stored)) DYNAMIC = stored;
+} catch { /* ingen lagret tabell */ }
+
+export const getDynamicRenames = () => DYNAMIC;
+
+// Returnerer true når tabellen faktisk ble endret
+export function setDynamicRenames(map) {
+    const next = map && typeof map === 'object' ? map : {};
+    const sorted = (m) => JSON.stringify(Object.keys(m).sort().map(k => [k, m[k]]));
+    if (sorted(next) === sorted(DYNAMIC)) return false;
+    DYNAMIC = next;
+    try { localStorage.setItem(DYNAMIC_KEY, JSON.stringify(next)); } catch { /* full/utilgjengelig */ }
+    return true;
+}
+
+// Ny ID for en omdøpt entitet, ellers null. Følger kjeder (a → b i den faste tabellen, b → c
+// oppdaget senere) og stopper ved sirkler.
+function renamedId(id) {
+    let current = id;
+    for (let i = 0; i < 8; i++) {
+        const next = hasOwn(DYNAMIC, current) ? DYNAMIC[current] : hasOwn(IDS, current) ? IDS[current] : null;
+        if (typeof next !== 'string' || next === current) break;
+        if (next === id) return null;
+        current = next;
+    }
+    return current === id ? null : current;
+}
+
+// Gjeldende ID for en entitet koden kjenner under et fast navn (se ha-entities.js)
+export const currentId = (id) => (typeof id === 'string' && renamedId(id)) || id;
 
 // Dyp erstatning: strengverdier og objektnøkler som er nøyaktig en gammel entity-ID,
 // pluss energikostnad-prefikser (`prefix`-felt og nøkler i devicePowerEntities).
@@ -19,10 +59,13 @@ const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 // tabellen (en tabelloppføring ville truffet den nye, riktige ID-en ved neste lasting).
 const ENERGY_PERIODS = new Set(['monthly', 'ytd', 'prev_month', 'prev_year']);
 const OLD_COST_KWH = /_energy_(monthly|ytd|prev_month|prev_year)$/;
+// Raskt forfilter: bare strenger som ser ut som en entity-ID slås opp
+const LOOKS_LIKE_ID = /^[a-z_]+\.[a-z0-9_]+$/;
 
 function walk(value, state, parentKey, grandKey) {
     if (typeof value === 'string') {
-        if (hasOwn(IDS, value)) { state.changed = true; return IDS[value]; }
+        const renamed = LOOKS_LIKE_ID.test(value) ? renamedId(value) : null;
+        if (renamed) { state.changed = true; return renamed; }
         if (parentKey === 'prefix' && hasOwn(PREFIXES, value)) { state.changed = true; return PREFIXES[value]; }
         if (parentKey === 'energy' && ENERGY_PERIODS.has(grandKey) && OLD_COST_KWH.test(value)) {
             state.changed = true;
@@ -35,7 +78,8 @@ function walk(value, state, parentKey, grandKey) {
         const out = {};
         for (const [k, v] of Object.entries(value)) {
             let nk = k;
-            if (hasOwn(IDS, k)) nk = IDS[k];
+            const renamed = LOOKS_LIKE_ID.test(k) ? renamedId(k) : null;
+            if (renamed) nk = renamed;
             else if (parentKey === 'devicePowerEntities' && hasOwn(PREFIXES, k)) nk = PREFIXES[k];
             if (nk !== k) state.changed = true;
             // Finnes både gammel og ny nøkkel, vinner den som allerede er ny
@@ -59,11 +103,13 @@ const KEYED = /^(climateLastMode|applianceState|finishedPrompt|washerFinishedAt|
 export function migrateLocalKeys() {
     try {
         const active = localStorage.getItem('mp_active_player');
-        if (active && hasOwn(IDS, active)) localStorage.setItem('mp_active_player', IDS[active]);
+        const activeNow = active && renamedId(active);
+        if (activeNow) localStorage.setItem('mp_active_player', activeNow);
         for (const key of Object.keys(localStorage)) {
             const m = KEYED.exec(key);
-            if (!m || !hasOwn(IDS, m[2])) continue;
-            const target = `${m[1]}:${IDS[m[2]]}`;
+            const renamed = m && renamedId(m[2]);
+            if (!renamed) continue;
+            const target = `${m[1]}:${renamed}`;
             if (localStorage.getItem(target) === null) localStorage.setItem(target, localStorage.getItem(key));
             localStorage.removeItem(key);
         }

@@ -4,6 +4,7 @@ import { Check, AlarmClock, ChevronUp, ChevronDown } from 'lucide-react';
 import useKeepScreenAwake from '../hooks/useKeepScreenAwake';
 import { useHomey } from '../context/HomeyContext';
 import { hassAPI } from '../services/hass-api';
+import { haId, ACK_ENTITY_BY_KIND } from '../services/ha-entities';
 
 /**
  * «Dynamisk flis»-popup: vises i stort format over hele dashbordet når et
@@ -22,13 +23,6 @@ import { hassAPI } from '../services/hass-api';
  * som lokalt speil så UI-et svarer umiddelbart før HA-hendelsen kommer.
  */
 
-export const ACK_ENTITY_BY_KIND = {
-    dishwasher: 'input_text.global_dashboard_receipt_dishwasher',
-    dryer: 'input_text.global_dashboard_receipt_dryer',
-    washer: 'input_text.global_dashboard_receipt_washer',
-    waste: 'input_text.global_dashboard_receipt_waste',
-    blades: 'input_text.global_dashboard_receipt_lawn_mower',
-};
 
 const parseRecord = (raw) => {
     try {
@@ -64,7 +58,7 @@ export const useFinishedPrompt = ({ deviceId, finishedAt, enabled = true, ackKin
     const storageKey = `finishedPrompt:${deviceId}`;
     const [, forceRender] = useReducer(x => x + 1, 0);
 
-    const ackEntityId = ackKind ? ACK_ENTITY_BY_KIND[ackKind] : null;
+    const ackEntityId = ackKind ? haId(ACK_ENTITY_BY_KIND[ackKind]) : null;
     const ackDevice = ackEntityId ? devices.find(d => d.id === ackEntityId) : null;
     const haRecord = ackDevice ? parseRecord(ackDevice.state) : {};
     const localRecord = readState(storageKey);

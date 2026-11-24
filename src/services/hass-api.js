@@ -113,6 +113,7 @@ class HassAPI {
     static STALE_CONNECT_MS = 3000;        // a connect attempt older than this is restarted on wake
     static VISIBLE_BACKOFF_MAX_MS = 5000;
     static HIDDEN_BACKOFF_MAX_MS = 30000;
+    static REGISTRY_RENAME_QUIET_MS = 30000; // stille så lenge etter siste omdøping før registeret hentes
 
     bindWakeHandlers() {
         if (this.wakeHandlersBound || typeof window === 'undefined') return;
@@ -514,6 +515,14 @@ class HassAPI {
                         this.entities[newState.entity_id] = newState;
                         if (this.onStateChanged) this.onStateChanged(newState);
                     }
+                } else if (message.event?.event_type === 'entity_registry_updated') {
+                    // En entitet fikk ny entity-id mens siden var åpen. Omdøpinger kommer
+                    // gjerne i bolker, så vent til det har vært stille før registeret hentes.
+                    const d = message.event.data || {};
+                    if (d.action === 'update' && d.old_entity_id && d.old_entity_id !== d.entity_id) {
+                        clearTimeout(this.registryRenameTimer);
+                        this.registryRenameTimer = setTimeout(() => this.handleRegistryRenamed(), HassAPI.REGISTRY_RENAME_QUIET_MS);
+                    }
                 }
                 break;
         }
@@ -524,6 +533,8 @@ class HassAPI {
         // snapshot already includes anything that changed while we subscribed,
         // and nothing can slip through between the two (it could before).
         this.sendCommand({ type: 'subscribe_events', event_type: 'state_changed' }).catch(() => {});
+        // Omdøpte entiteter (se entity-rename-tracker.js)
+        this.sendCommand({ type: 'subscribe_events', event_type: 'entity_registry_updated' }).catch(() => {});
 
         // Get initial states
         try {
@@ -539,6 +550,18 @@ class HassAPI {
             throw err;
         }
 
+        await this.loadRegistries();
+    }
+
+    // Hent registeret på nytt etter en omdøping og si fra (HomeyContext migrerer lagret oppsett)
+    async handleRegistryRenamed() {
+        if (!this.isAuthenticated) return;
+        this.logEvent('Entiteter er døpt om i HA – henter registeret på nytt');
+        await this.loadRegistries();
+        if (this.onRegistryRenamed) this.onRegistryRenamed(this.entityRegistry);
+    }
+
+    async loadRegistries() {
         // Fetch registries to get area information
         try {
             console.log('🔍 HA: Fetching registries...');

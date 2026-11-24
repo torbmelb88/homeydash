@@ -13,6 +13,8 @@
 // så om natten kan den overskrive et manuelt valg når målet endres. Å sette overstyring endrer
 // IKKE strømmen – flisen må selv sette 25 A. Tilbake til «auto» re-appliserer tariff-grunnivået.
 
+import { haId, LOAD_MANAGER } from './ha-entities';
+
 export const OVERRIDE_UNLESS_CRITICAL = 'override_unless_critical';
 
 export const OVERRIDE_LABEL = {
@@ -209,8 +211,8 @@ export function findLoadManager(devices, charger, settings = {}) {
         if (!overrideDev) return null;
     }
 
-    const tariffDev = devices.find(d => d.id === 'sensor.global_load_manager_tariff');
-    const modeDev = devices.find(d => d.id === 'sensor.global_load_manager_mode');
+    const tariffDev = devices.find(d => d.id === haId(LOAD_MANAGER.tariff));
+    const modeDev = devices.find(d => d.id === haId(LOAD_MANAGER.mode));
     const override = overrideDev.state || 'auto';
     return {
         overrideEntityId: overrideDev.id,

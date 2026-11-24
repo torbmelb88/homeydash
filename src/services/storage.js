@@ -146,18 +146,84 @@ class Storage {
         }
     }
 
-    // Lagrede HA-ID-er som er døpt om (se id-migrations.js) byttes ut og skrives tilbake,
-    // både lokalt og til Firestore.
+    // Lagrede HA-ID-er som er døpt om (se id-migrations.js) byttes ut og skrives tilbake.
+    // Migreringen er en ren omskriving som gjøres HVER FOR SEG på den lokale kopien og på
+    // dokumentene i Firestore: den lokale kopien skrives aldri til skyen herfra. En klient med
+    // gammel cache overskrev ellers nyere endringer gjort fra en annen enhet på samme profil.
     async _migrated(collectionName, data, id) {
         const [migrated, changed] = migrateIds(data);
         if (!changed) return data;
+        this._migrationCount = (this._migrationCount || 0) + 1;
         try {
-            if (Array.isArray(migrated)) await this.set(collectionName, migrated);
-            else return await this.set(collectionName, migrated, id);
+            localStorage.setItem(id ? `${collectionName}_${id}` : collectionName, JSON.stringify(migrated));
         } catch (e) {
-            console.warn('ID-migrering kunne ikke lagres:', e);
+            console.warn('ID-migrering kunne ikke lagres lokalt:', e);
         }
+        await this._migrateRemote(collectionName, id);
         return migrated;
+    }
+
+    async _migrateRemote(collectionName, id) {
+        if (!db) return;
+        const scopedCol = this._col(collectionName);
+        try {
+            if (id) {
+                const ref = doc(db, scopedCol, id);
+                const snap = await getDoc(ref);
+                if (!snap.exists()) return;
+                const [migrated, changed] = migrateIds(snap.data());
+                // Uten merge: omdøpte nøkler skal bort, ikke bli stående ved siden av de nye
+                if (changed) await setDoc(ref, migrated);
+                return;
+            }
+            const snap = await getDocs(collection(db, scopedCol));
+            const changedDocs = [];
+            snap.docs.forEach(d => {
+                const [migrated, changed] = migrateIds(d.data());
+                if (changed) changedDocs.push([d.ref, migrated]);
+            });
+            // Firestore tillater maks 500 skrivinger per batch
+            for (let i = 0; i < changedDocs.length; i += 400) {
+                const batch = writeBatch(db);
+                changedDocs.slice(i, i + 400).forEach(([ref, migrated]) => batch.set(ref, migrated));
+                await batch.commit();
+            }
+        } catch (e) {
+            if (e.code !== 'permission-denied') console.warn('ID-migrering kunne ikke lagres i skyen:', e);
+        }
+    }
+
+    // Kjør migreringen på det lagrede oppsettet nå (etter at nye omdøpinger er oppdaget).
+    // Returnerer true når noe ble skrevet om.
+    async migrateStored() {
+        const before = this._migrationCount || 0;
+        migrateLocalKeys();
+        await Promise.all([this.get('pages'), this.get('tiles'), this.get('settings', 'config')]);
+        return (this._migrationCount || 0) !== before;
+    }
+
+    // Dokumenter som deles av alle profiler (ikke profil-scopet). Returnerer null når
+    // dokumentet ikke finnes og undefined når det ikke kunne leses.
+    async getShared(collectionName, id) {
+        if (!db) return undefined;
+        try {
+            const snap = await getDoc(doc(db, collectionName, id));
+            return snap.exists() ? snap.data() : null;
+        } catch (e) {
+            if (e.code !== 'permission-denied') console.warn('Firebase read failed:', e);
+            return undefined;
+        }
+    }
+
+    async setShared(collectionName, id, data) {
+        if (!db) return false;
+        try {
+            await setDoc(doc(db, collectionName, id), data);
+            return true;
+        } catch (e) {
+            if (e.code !== 'permission-denied') console.warn('Firebase write failed:', e);
+            return false;
+        }
     }
 
     async set(collectionName, data, id = null) {

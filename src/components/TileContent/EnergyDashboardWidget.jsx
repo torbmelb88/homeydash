@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { hassAPI } from '../../services/hass-api';
+import { haId, LOAD_MANAGER, HOUSE_POWER } from '../../services/ha-entities';
 import { AlertTriangle, TrendingUp, Activity, Zap, ChevronRight, ArrowLeft, LayoutList, Sliders, Plus, Minus, Moon } from 'lucide-react';
 
 const MONTH_NAMES = ['Januar','Februar','Mars','April','Mai','Juni','Juli','August','September','Oktober','November','Desember'];
@@ -47,15 +48,15 @@ const DAY_COLOR   = '#f59e0b';
 const MONTH_SHORT = ['jan','feb','mar','apr','mai','jun','jul','aug','sep','okt','nov','des'];
 
 // ── Strømstyring (load manager) ───────────────────────────────────────────────
-const LM_STATE_PREFIX    = 'sensor.global_load_manager_';
-const LM_OVERRIDE_PREFIX = 'select.global_load_manager_';
-const LM_CAPACITY_EID    = 'number.global_load_manager_capacity_target';
-const LM_MODE_EID        = 'sensor.global_load_manager_mode';
-const LM_HEADROOM_EID    = 'sensor.global_load_manager_headroom';
-const LM_TARIFF_EID      = 'sensor.global_load_manager_tariff';
+const LM_STATE_PREFIX    = LOAD_MANAGER.statePrefix;
+const LM_OVERRIDE_PREFIX = LOAD_MANAGER.overridePrefix;
+const LM_CAPACITY_EID    = LOAD_MANAGER.capacityTarget;
+const LM_MODE_EID        = LOAD_MANAGER.mode;
+const LM_HEADROOM_EID    = LOAD_MANAGER.headroom;
+const LM_TARIFF_EID      = LOAD_MANAGER.tariff;
 // Husets effekt fra HAN-måleren – samme sensor som Strømstyring-integrasjonen styrer etter
 // (`power_sensor` i integrasjonens oppsett). Kortet skjules når sensoren mangler.
-const LM_POWER_EID       = 'sensor.tech_han_meter_power';
+const LM_POWER_EID       = HOUSE_POWER;
 
 const MODE_STYLE = {
     normal:    { label: 'Normal',    color: '#22c55e' },
@@ -83,19 +84,21 @@ function getStateStyle(state) {
 }
 
 // ── Hjelpere ──────────────────────────────────────────────────────────────────
+// Alle oppslag går gjennom haId(): en entitet som er døpt om i HA blir funnet uten kodeendring
+const ent = (eid) => hassAPI.entities?.[haId(eid)];
 const getVal = (eid) => {
-    const e = hassAPI.entities?.[eid];
+    const e = ent(eid);
     if (!e || e.state === 'unavailable' || e.state === 'unknown') return null;
     const n = parseFloat(e.state);
     return isNaN(n) ? null : n;
 };
 const getStr = (eid) => {
-    const e = hassAPI.entities?.[eid];
+    const e = ent(eid);
     if (!e || e.state === 'unavailable' || e.state === 'unknown') return null;
     return e.state;
 };
 
-const getAttrs = (eid) => hassAPI.entities?.[eid]?.attributes || {};
+const getAttrs = (eid) => ent(eid)?.attributes || {};
 
 const fmt    = (val, dec = 2) => (val === null || val === undefined) ? '–' : val.toFixed(dec);
 const fmtPct = (val) => (val === null || val === undefined) ? '–' : `${Math.round(val)} %`;
@@ -348,20 +351,20 @@ export default function EnergyDashboardWidget({ tile, onContentUpdate }) {
     // Kostnad/energi-data
     const effectivePrice  = getVal('sensor.global_energy_cost_effective_price');
     const tariffState     = getStr('sensor.global_energy_cost_tariff');
-    const capacityEntity  = hassAPI.entities?.['sensor.global_energy_cost_capacity_tier'];
+    const capacityEntity  = ent('sensor.global_energy_cost_capacity_tier');
     const peakAvg         = getVal('sensor.global_energy_cost_peak_avg');
     const marginNextTier  = getVal('sensor.global_energy_cost_margin_next_tier');
-    const capacityAlert   = hassAPI.entities?.['sensor.global_energy_cost_capacity_alert']?.state === 'on';
+    const capacityAlert   = ent('sensor.global_energy_cost_capacity_alert')?.state === 'on';
     const peak1           = getVal('sensor.global_energy_cost_peak_1');
     const peak2           = getVal('sensor.global_energy_cost_peak_2');
     const peak3           = getVal('sensor.global_energy_cost_peak_3');
-    const peak1Attrs      = hassAPI.entities?.['sensor.global_energy_cost_peak_1']?.attributes || {};
-    const peak2Attrs      = hassAPI.entities?.['sensor.global_energy_cost_peak_2']?.attributes || {};
-    const peak3Attrs      = hassAPI.entities?.['sensor.global_energy_cost_peak_3']?.attributes || {};
+    const peak1Attrs      = ent('sensor.global_energy_cost_peak_1')?.attributes || {};
+    const peak2Attrs      = ent('sensor.global_energy_cost_peak_2')?.attributes || {};
+    const peak3Attrs      = ent('sensor.global_energy_cost_peak_3')?.attributes || {};
     const capacityAttrs   = capacityEntity?.attributes || {};
     const capacityCostVal = parseFloat(capacityEntity?.state) || null;
     const monthEstimate      = getVal('sensor.global_energy_cost_total_cost_month_estimate');
-    const monthEstimateAttrs = hassAPI.entities?.['sensor.global_energy_cost_total_cost_month_estimate']?.attributes || {};
+    const monthEstimateAttrs = ent('sensor.global_energy_cost_total_cost_month_estimate')?.attributes || {};
     const monthEstimateSub   = monthEstimateAttrs.rest_kr != null ? `+${fmt(monthEstimateAttrs.rest_kr)} kr igjen` : '';
     const tariffLabel     = tariffState === 'dag' ? '☀ Dag' : tariffState === 'natt' ? '🌙 Natt' : tariffState || '–';
 
@@ -423,7 +426,7 @@ export default function EnergyDashboardWidget({ tile, onContentUpdate }) {
 
     // ── Strømstyring – hjelper for kapasitetsjustering ────────────────────────
     const adjustCapacity = (delta) => {
-        const cap = hassAPI.entities?.[LM_CAPACITY_EID];
+        const cap = ent(LM_CAPACITY_EID);
         if (!cap) return;
         const min     = cap.attributes?.min  ?? 1;
         const max     = cap.attributes?.max  ?? 20;
@@ -432,7 +435,7 @@ export default function EnergyDashboardWidget({ tile, onContentUpdate }) {
         const raw     = current + delta;
         const newVal  = Math.min(max, Math.max(min, Math.round(raw / step) * step));
         setCapacityTarget(newVal);
-        hassAPI.callService('number', 'set_value', LM_CAPACITY_EID, { value: String(newVal) });
+        hassAPI.callService('number', 'set_value', haId(LM_CAPACITY_EID), { value: String(newVal) });
     };
 
     const setOverride = (overrideEid, option) => {
@@ -452,7 +455,7 @@ export default function EnergyDashboardWidget({ tile, onContentUpdate }) {
             : lmPower > capTargetW        ? '#ef4444'
             : lmPower > capTargetW * 0.9  ? '#f97316'
             : '#22c55e';
-        const capAttrs   = hassAPI.entities?.[LM_CAPACITY_EID]?.attributes || {};
+        const capAttrs   = ent(LM_CAPACITY_EID)?.attributes || {};
         const modeStyle  = MODE_STYLE[lmMode] || { label: lmMode || '–', color: 'rgba(255,255,255,0.4)' };
         const lmTariffLabel = lmTariff === 'dag' ? '☀ Dag' : lmTariff === 'natt' ? '🌙 Natt' : lmTariff || '–';
 
@@ -462,7 +465,7 @@ export default function EnergyDashboardWidget({ tile, onContentUpdate }) {
             .map(([eid, entity]) => {
                 const key         = eid.slice(LM_STATE_PREFIX.length, -'_state'.length);
                 const overrideEid = `${LM_OVERRIDE_PREFIX}${key}_override`;
-                const overrideEnt = hassAPI.entities?.[overrideEid];
+                const overrideEnt = ent(overrideEid);
                 return {
                     key,
                     eid,

@@ -3,6 +3,7 @@ import { homeyAPI } from '../services/homey-api';
 import { hassAPI } from '../services/hass-api';
 import { mapHassToHomey, groupEntitiesByDevice, applyEntityUpdateToDevice } from '../services/hub-mapper.jsx';
 import { storage } from '../services/storage';
+import { trackEntityRenames } from '../services/entity-rename-tracker';
 import { INTERACTION_TIMEOUT_MS, MAX_TOAST_COUNT } from '../constants';
 import { isBluelinkVehicle } from '../services/vehicle';
 
@@ -222,6 +223,8 @@ export const HomeyProvider = ({ children }) => {
                         hassAPI.onStateChanged = queueState;
                         hassAPI.onConnectionChange = setHaConnected;
                         hassAPI.onStatusChange = setHaStatus;
+                        // Entiteter døpt om mens siden er åpen: migrer lagret oppsett og last på nytt
+                        hassAPI.onRegistryRenamed = (registry) => { trackEntityRenames(registry, { force: true }); };
 
                         // Signal ready and handle bulk load
                         hassAPI.onReady = (entities) => {
@@ -234,6 +237,7 @@ export const HomeyProvider = ({ children }) => {
                             });
                             setDevices(hassDevices);
                             setIsAuthenticated(true);
+                            trackEntityRenames(hassAPI.entityRegistry);
                         };
 
                         // If already loaded by the time we attach listener
@@ -247,6 +251,7 @@ export const HomeyProvider = ({ children }) => {
                                 });
                                 setDevices(hassDevices);
                             }
+                            trackEntityRenames(hassAPI.entityRegistry);
                         }
                     } catch (e) {
                         console.error("Failed to connect to HA", e);

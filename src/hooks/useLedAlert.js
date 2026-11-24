@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { hassAPI } from '../services/hass-api';
+import { haId, LED_ALERT_SCRIPTS } from '../services/ha-entities';
 
 /**
  * Blinker kant-LED-ene på kjøkken-nettbrettet rødt mens en ferdig-popup er
@@ -12,14 +13,12 @@ import { hassAPI } from '../services/hass-api';
  * Slumring/kvittering skjuler popupen → stopp; popupen tilbake etter
  * slumring → start igjen. Følger altså popup-livssyklusen direkte.
  */
-const START_SCRIPT = 'script.nettbrett_led_varsel_start';
-const STOP_SCRIPT = 'script.nettbrett_led_varsel_stopp';
 
 let visibleCount = 0;
 
 const callScript = (entityId) => {
     try {
-        const p = hassAPI.callService('script', 'turn_on', entityId);
+        const p = hassAPI.callService('script', 'turn_on', haId(entityId));
         if (p?.catch) p.catch(() => { /* HA utilgjengelig – popupen virker uansett */ });
     } catch { /* ikke tilkoblet enda */ }
 };
@@ -28,10 +27,10 @@ export default function useLedAlert(visible) {
     useEffect(() => {
         if (!visible) return;
         visibleCount += 1;
-        if (visibleCount === 1) callScript(START_SCRIPT);
+        if (visibleCount === 1) callScript(LED_ALERT_SCRIPTS.start);
         return () => {
             visibleCount -= 1;
-            if (visibleCount === 0) callScript(STOP_SCRIPT);
+            if (visibleCount === 0) callScript(LED_ALERT_SCRIPTS.stop);
         };
     }, [visible]);
 }
