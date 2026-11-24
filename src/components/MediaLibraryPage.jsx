@@ -179,14 +179,14 @@ function buildCalendarItems(sonarrEps = [], radarrMovies = [], s, r) {
         });
     }
     for (const mv of radarrMovies) {
-        // Use the earliest upcoming release date that falls in range
-        const date = mv.inCinemas || mv.digitalRelease || mv.physicalRelease;
-        if (!date) continue;
-        const releaseType = mv.inCinemas
-            ? 'Kino'
-            : mv.digitalRelease
-                ? 'Digital'
-                : 'Fysisk';
+        // Radarr returns the movie when ANY of its release dates is in range, so
+        // pick the earliest one that hasn't passed (cinema premiere may be months ago).
+        const todayStr = new Date().toLocaleDateString('sv-SE');
+        const upcoming = [['Kino', mv.inCinemas], ['Digital', mv.digitalRelease], ['Fysisk', mv.physicalRelease]]
+            .filter(([, d]) => d && d.slice(0, 10) >= todayStr)
+            .sort((a, b) => a[1].localeCompare(b[1]));
+        if (!upcoming.length) continue;
+        const [releaseType, date] = upcoming[0];
         items.push({
             type: 'movie',
             date: date.slice(0, 10),

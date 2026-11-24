@@ -91,7 +91,7 @@ export async function getRadarrHistory(url, apiKey, limit = 30) {
         page: 1,
         sortKey: 'date',
         sortDirection: 'descending',
-        eventType: 2,           // downloadFolderImported in Radarr
+        eventType: 3,           // downloadFolderImported (same enum value as Sonarr; 2 is unused → always empty)
         includeMovie: true,
     }), radarrHeaders(apiKey));
 }
