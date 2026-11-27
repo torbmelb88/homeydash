@@ -396,6 +396,7 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                             if (rawVal === undefined || rawVal === null) return null;
                             let capTitle = capConfig.title || device?.capabilitiesObj?.[capConfig.id]?.title || capConfig.id;
                             let subText;
+                            let subColor;
                             // React rendrer ikke rå boolean-verdier — formater som tekst
                             let valueColor;
                             if (typeof rawVal === 'boolean') {
@@ -407,16 +408,20 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                             const doseAlarm = DOSE_ALARM[capConfig.id];
                             if (doseAlarm) {
                                 displayVal = DOSE_LABELS[rawVal] || rawVal;
+                                // Beholderstatus er uavhengig av doseringen: den sier om det må
+                                // fylles på, også når middelet ikke doseres nå.
                                 const alarm = getCapValue(doseAlarm);
-                                if (rawVal !== 'empty' && alarm === true) {
-                                    subText = 'Tomt – fyll på';
-                                    valueColor = 'var(--color-warning, #f59e0b)';
-                                } else if (selectedCaps.has(doseAlarm) && typeof alarm === 'boolean') {
-                                    subText = rawVal === 'empty' ? 'Brukes ikke' : 'Beholder OK';
+                                const merged = selectedCaps.has(doseAlarm);
+                                if (alarm === true) {
+                                    subText = 'Tom beholder – fyll på';
+                                    subColor = 'var(--color-warning, #f59e0b)';
+                                } else if (merged && alarm === false) {
+                                    subText = 'Nok i beholderen';
                                 }
                                 // Ett kort per middel: «Vaskemiddel» i stedet for «Mengde vaskemiddel»
-                                if (!capConfig.title && selectedCaps.has(doseAlarm)) {
-                                    capTitle = device?.capabilitiesObj?.[doseAlarm]?.title || capTitle;
+                                if (merged) {
+                                    displayVal = rawVal === 'empty' ? 'Doseres ikke' : `${displayVal} dosering`;
+                                    if (!capConfig.title) capTitle = device?.capabilitiesObj?.[doseAlarm]?.title || capTitle;
                                 }
                             }
                             return (
@@ -430,7 +435,7 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                                     <span style={{ fontSize: '0.72rem', color: 'var(--color-text-secondary)', marginBottom: '4px' }}>{capTitle}</span>
                                     <span style={{ fontSize: '1rem', fontWeight: 600, color: valueColor }}>{displayVal}</span>
                                     {subText && (
-                                        <span style={{ fontSize: '0.72rem', color: valueColor || 'var(--color-text-secondary)', marginTop: '2px' }}>{subText}</span>
+                                        <span style={{ fontSize: '0.72rem', color: subColor || 'var(--color-text-secondary)', marginTop: '2px' }}>{subText}</span>
                                     )}
                                 </div>
                             );
