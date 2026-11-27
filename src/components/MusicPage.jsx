@@ -25,12 +25,33 @@ const ROOT_TABS = [
 const viewKey = (v) => `${v.type}:${v.item?.uri || v.item?.item_id || v.libType || ''}`;
 const viewTitle = (v) => ({ home: 'Hjem', search: 'Søk', library: 'Ditt bibliotek', queue: 'Kø' }[v.type] || v.item?.name || '');
 
+const offlineText = (phase) => {
+  if (phase === 'unconfigured') return 'Music Assistant er ikke satt opp.';
+  if (phase === 'auth-failed') return 'Music Assistant avviste tokenet – sjekk innstillingene.';
+  return 'Ikke tilkoblet Music Assistant – prøver igjen automatisk.';
+};
+
 export default function MusicPage({ page }) {
-  const { isEditMode } = useHomey();
+  const { isEditMode, currentPage } = useHomey();
+  const engine = useMusicEngine();
+  return <MusicShell page={page} engine={engine} isEditMode={isEditMode} active={currentPage === page?.id} />;
+}
+
+// Når skal skallet tegnes på nytt?
+//  - Skjult side (display:none – siden er montert hele tiden så musikken er klar når
+//    man blar hit): bare når tilkoblingen skifter, så data hentes i bakgrunnen.
+//  - Synlig side: bare når motoren faktisk har noe nytt. MusicPage selv tegnes for
+//    hver HA-tilstandsendring i huset (useHomey), men motorobjektet er stabilt.
+const sameShell = (prev, next) => {
+  if (!prev.active && !next.active) return prev.engine.maConnected === next.engine.maConnected;
+  return prev.engine === next.engine && prev.active === next.active
+    && prev.isEditMode === next.isEditMode && prev.page === next.page;
+};
+
+const MusicShell = React.memo(function MusicShell({ page, engine, isEditMode, active }) {
   const rootRef = useRef(null);
   const mainRef = useRef(null);
   const layout = useLayout(rootRef);
-  const engine = useMusicEngine();
 
   const [stack, setStack] = useState([{ type: 'home' }]);
   const [queueOpen, setQueueOpen] = useState(() => localStorage.getItem('mp_queue_open') === '1');
@@ -39,12 +60,26 @@ export default function MusicPage({ page }) {
   const [menu, setMenu] = useState(null);            // { item, rect, context }
   const [showSettings, setShowSettings] = useState(false);
 
-  // Åpne oppsett automatisk hvis MA-token mangler (etter at lagret konfig er lest)
-  useEffect(() => {
-    let cancelled = false;
-    maAPI.loadConfig().finally(() => { if (!cancelled && !maAPI.token) setShowSettings(true); });
-    return () => { cancelled = true; };
-  }, []);
+  // Meny, høyttalervelger, «spilles nå»-ark og oppsett ligger utenfor siden (portal
+  // til <body>) og må lukkes når en annen side vises.
+  const [wasActive, setWasActive] = useState(active);
+  if (wasActive !== active) {
+    setWasActive(active);
+    if (!active) {
+      setSheetOpen(false);
+      setDevices(null);
+      setMenu(null);
+      setShowSettings(false);
+    }
+  }
+
+  // Åpne oppsett automatisk hvis MA ikke er satt opp – første gang siden vises
+  const needsSetup = engine.maStatus.phase === 'unconfigured';
+  const [promptedSetup, setPromptedSetup] = useState(false);
+  if (active && needsSetup && !promptedSetup) {
+    setPromptedSetup(true);
+    setShowSettings(true);
+  }
 
   const view = stack[stack.length - 1];
   const rootTab = stack[0].type;
@@ -107,6 +142,7 @@ export default function MusicPage({ page }) {
   };
 
   const queueActive = layout === 'wide' ? queueOpen : view.type === 'queue';
+  const connLabel = engine.maConnected ? 'Music Assistant' : engine.maOffline ? 'Ikke tilkoblet' : 'Kobler til…';
 
   return (
     <div ref={rootRef} className={`music-page music-page--${layout}${isEditMode ? ' music-page--edit' : ''}`}>
@@ -155,19 +191,22 @@ export default function MusicPage({ page }) {
 
             <div className="mp-nav-foot">
               <button className="mp-nav-item mp-nav-item--small" onClick={() => setShowSettings(true)} title="Music Assistant-tilkobling">
-                {engine.maConnected ? <Settings size={20} /> : <WifiOff size={20} className="mp-danger" />}
-                <span>{engine.maConnected ? 'Music Assistant' : 'Ikke tilkoblet'}</span>
+                {engine.maOffline ? <WifiOff size={20} className="mp-danger" /> : <Settings size={20} />}
+                <span>{connLabel}</span>
               </button>
             </div>
           </nav>
         )}
 
         <main className="mp-main" ref={mainRef}>
-          {!engine.maConnected && (
-            <div className="mp-banner">
+          {engine.maOffline && (
+            <div className="mp-banner" data-testid="ma-offline-banner">
               <WifiOff size={16} />
-              <span>Ikke tilkoblet Music Assistant – søk og bibliotek er utilgjengelig.</span>
-              <button className="mp-linkbtn" onClick={() => setShowSettings(true)}>Innstillinger</button>
+              <span>{offlineText(engine.maStatus.phase)}</span>
+              <span className="mp-banner-actions">
+                {!needsSetup && <button className="mp-linkbtn" onClick={engine.reconnectMa}>Koble til nå</button>}
+                <button className="mp-linkbtn" onClick={() => setShowSettings(true)}>Innstillinger</button>
+              </span>
             </div>
           )}
           {stack.length > 1 && (
@@ -227,4 +266,4 @@ export default function MusicPage({ page }) {
       {isEditMode && <div className="mp-edit-label">{page?.name || 'Musikk'}</div>}
     </div>
   );
-}
+}, sameShell);

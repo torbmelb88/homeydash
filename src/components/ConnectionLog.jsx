@@ -16,19 +16,20 @@ const fmtDate = (t) => {
 };
 
 /**
- * Tilkoblingslogg for Home Assistant (Innstillinger → Hub). Konsollen er
- * utilgjengelig på mobilen, så hendelsene i gjenoppkoblingsløpet (skjult,
- * vekket, ping, forsøk, lastet …) samles i hass-api og vises her – med
- * kopieringsknapp så loggen kan limes inn i en melding.
+ * Tilkoblingslogg (Innstillinger → Hub for Home Assistant, og i Music Assistant-
+ * oppsettet på musikksiden). Konsollen er utilgjengelig på mobilen, så hendelsene
+ * i gjenoppkoblingsløpet (skjult, vekket, ping, forsøk, lastet …) samles i
+ * API-klienten og vises her – med kopieringsknapp så loggen kan limes inn i en melding.
+ * `api` må ha getEvents(), clearEvents() og status.phase (hass-api / ma-client).
  */
-const ConnectionLog = () => {
-    const [events, setEvents] = useState(() => hassAPI.getEvents());
+const ConnectionLog = ({ api = hassAPI, name = 'Home Assistant' }) => {
+    const [events, setEvents] = useState(() => api.getEvents());
     const [copied, setCopied] = useState(false);
 
     useEffect(() => {
-        const t = setInterval(() => setEvents(hassAPI.getEvents()), 1000);
+        const t = setInterval(() => setEvents(api.getEvents()), 1000);
         return () => clearInterval(t);
-    }, []);
+    }, [api]);
 
     const rows = events.slice().reverse();
     const toText = () => rows.map(e => `${fmtDate(e.t)} ${fmtTime(e.t)}  ${e.text}`).join('\n');
@@ -53,14 +54,14 @@ const ConnectionLog = () => {
                     <button className="btn btn-secondary" onClick={copy} style={{ padding: '4px 10px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <Copy size={13} /> {copied ? 'Kopiert' : 'Kopier'}
                     </button>
-                    <button className="btn btn-secondary" onClick={() => { hassAPI.clearEvents(); setEvents([]); }} style={{ padding: '4px 10px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button className="btn btn-secondary" onClick={() => { api.clearEvents(); setEvents([]); }} style={{ padding: '4px 10px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '6px' }}>
                         <Trash2 size={13} /> Tøm
                     </button>
                 </div>
             </div>
             <p className="hint" style={{ marginTop: '4px' }}>
-                Status nå: <strong>{hassAPI.status?.phase === 'connected' ? 'tilkoblet' : hassAPI.status?.phase}</strong>.
-                De siste hendelsene i tilkoblingen til Home Assistant, nyeste øverst. Overlever omlasting av siden.
+                Status nå: <strong>{api.status?.phase === 'connected' ? 'tilkoblet' : api.status?.phase}</strong>.
+                De siste hendelsene i tilkoblingen til {name}, nyeste øverst. Overlever omlasting av siden.
             </p>
             <div style={{
                 marginTop: '8px',

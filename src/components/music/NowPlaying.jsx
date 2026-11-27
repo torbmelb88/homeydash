@@ -254,7 +254,7 @@ export function NowPlayingSheet({ engine, ui, onClose, onOpenDevices, renderQueu
           <div className="mp-sheet-body" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
             <div className="mp-sheet-artwrap">
               {nowPlaying.art && nowPlaying.hasMedia
-                ? <img className="mp-sheet-art" src={nowPlaying.art} alt="" />
+                ? <img className="mp-sheet-art" src={nowPlaying.artLarge || nowPlaying.art} alt="" />
                 : <div className="mp-sheet-art mp-art--empty"><Music size={72} /></div>}
             </div>
 

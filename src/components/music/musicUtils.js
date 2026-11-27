@@ -34,34 +34,66 @@ export function fmtDurationLong(totalSecs) {
 
 const pickImg = (img) => (typeof img === 'string' ? img : img?.path || img?.url || null);
 
-function resolveMaImage(img, size) {
-  if (!img) return null;
-  const path = pickImg(img);
-  if (!path) return null;
-  // MA sine innebygde spillelister («All favorited tracks» o.l.) peker på en logo som
-  // bildeproxyen svarer 400 på – vis heller plassholder.
-  if (typeof img === 'object' && img.provider === 'builtin') return null;
-  // Lokale bilder (filsystem-provider o.l.) må gå via MA sin bildeproxy
-  if (typeof img === 'object' && img.remotely_accessible === false && img.provider) {
-    const q = new URLSearchParams({ path, provider: img.provider, size: String(size || 0) });
-    return `${maAPI.httpBase}/imageproxy?${q.toString()}`;
-  }
-  if (!/^https?:\/\//i.test(path)) return null;
-  return proxiedServiceUrl(path);
+// MA sin bildeproxy (server 2.10+): /imageproxy/<proxy_id>?size=N der N er én av disse
+// (0 = original). Den gamle formen ?path=&provider= gir 400. Proxyen skalerer ned og
+// cacher, så et kort henter ~8 kB i stedet for Spotifys 640 px-bilde på ~100 kB – og
+// lokale filer og MA sine egne spillelistebilder (provider «builtin») virker.
+const PROXY_SIZES = [80, 160, 256, 512, 1024];
+const DEFAULT_ART_PX = 200; // kort og detaljbilder uten oppgitt størrelse
+
+/** Minste proxy-størrelse som dekker cssPx på denne skjermen. */
+export function proxySize(cssPx) {
+  if (!cssPx) return 0;
+  const dpr = Math.min(2, (typeof window !== 'undefined' && window.devicePixelRatio) || 1);
+  const want = cssPx * dpr;
+  return PROXY_SIZES.find(s => s >= want) || PROXY_SIZES[PROXY_SIZES.length - 1];
 }
 
-/** Beste tilgjengelige bilde for et MA-medieobjekt (eller kø-element). */
-export function imgOf(item, size = 0) {
+const directUrl = (img) => {
+  const path = pickImg(img);
+  if (!path || !/^https?:\/\//i.test(path)) return null;
+  if (typeof img === 'object' && img.remotely_accessible === false) return null;
+  return proxiedServiceUrl(path);
+};
+
+function resolveMaImage(img, cssPx) {
+  if (!img) return null;
+  if (typeof img === 'object' && img.proxy_id && maAPI.httpBase) {
+    return `${maAPI.httpBase}/imageproxy/${img.proxy_id}?size=${proxySize(cssPx)}`;
+  }
+  return directUrl(img);
+}
+
+// Går gjennom stedene et bilde kan ligge: item.image → metadata.images → media_item → album
+function findImage(item, resolve) {
   if (!item) return null;
-  let url = resolveMaImage(item.image, size) || (item.image_url ? proxiedServiceUrl(item.image_url) : null);
+  let url = resolve(item.image) || (item.image_url ? proxiedServiceUrl(item.image_url) : null);
   if (!url && Array.isArray(item.metadata?.images) && item.metadata.images.length) {
     const imgs = item.metadata.images;
-    const thumb = imgs.find(i => i.type === 'thumb') || imgs[0];
-    url = resolveMaImage(thumb, size);
+    url = resolve(imgs.find(i => i.type === 'thumb') || imgs[0]);
   }
-  if (!url && item.media_item) url = imgOf(item.media_item, size);
-  if (!url && item.album) url = imgOf(item.album, size);
+  if (!url && item.media_item) url = findImage(item.media_item, resolve);
+  if (!url && item.album) url = findImage(item.album, resolve);
   return url || null;
+}
+
+/** Beste tilgjengelige bilde for et MA-medieobjekt (eller kø-element), tilpasset visningsstørrelsen i CSS-piksler. */
+export function imgOf(item, cssPx = DEFAULT_ART_PX) {
+  return findImage(item, (img) => resolveMaImage(img, cssPx));
+}
+
+/** Bildet rett fra kilden (Spotify-CDN o.l.) – reserve når bildeproxyen ikke svarer. */
+export function imgDirectOf(item) {
+  return findImage(item, directUrl);
+}
+
+/** Selve bildeobjektet (for lagring i «nylige søk»). */
+export function imageObjOf(item) {
+  if (!item) return null;
+  if (item.image && typeof item.image === 'object') return item.image;
+  const imgs = item.metadata?.images;
+  if (Array.isArray(imgs) && imgs.length) return imgs.find(i => i.type === 'thumb') || imgs[0];
+  return imageObjOf(item.media_item) || imageObjOf(item.album);
 }
 
 /** Albumbilde fra HA media_player-entitet (entity_picture er relativ til HA). */
@@ -202,22 +234,38 @@ export function useArtColor(url) {
   return result.url === url ? result.color : null;
 }
 
-// ── Enkel datacache for MA-oppslag ──────────────────────────────────
-const dataCache = new Map();
+// ── Datacache for MA-oppslag (stale-while-revalidate) ───────────────
+const dataCache = new Map();   // key → { data, ts }
+const inflight = new Map();    // key → Promise (to visninger med samme nøkkel deler ett kall)
 const CACHE_TTL = 2 * 60 * 1000;
+const CACHE_MAX = 80;          // detaljvisninger hoper seg opp på nettbrett som står på i ukevis
+
+const isFresh = (c) => !!c && Date.now() - c.ts < CACHE_TTL;
+
+function cachePut(key, data) {
+  dataCache.delete(key);
+  dataCache.set(key, { data, ts: Date.now() });
+  while (dataCache.size > CACHE_MAX) dataCache.delete(dataCache.keys().next().value);
+}
+
+function loadShared(key, loader) {
+  if (inflight.has(key)) return inflight.get(key);
+  const p = Promise.resolve()
+    .then(loader)
+    .then(data => { cachePut(key, data); return data; })
+    .finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
 
 /**
- * Henter data via loader() når `enabled`; cacher per key i 2 min.
- * Returnerer { data, loading, error, reload }.
+ * Henter data via loader() når `enabled`; cacher per key.
+ * Utløpt cache (> 2 min) vises fortsatt mens ny hentes i bakgrunnen, så det er
+ * ingen spinner eller tom side ved navigasjon eller gjenoppkobling.
+ * Returnerer { data, loading, error, reload }. `loading` = ingenting å vise ennå.
  */
-const cacheGet = (key) => {
-  if (!key) return null;
-  const c = dataCache.get(key);
-  return c && Date.now() - c.ts < CACHE_TTL ? c : null;
-};
-
 export function useMaData(key, loader, enabled = true) {
-  // Siste fullførte lasting (nøkkel + resultat). Cache-treff leses direkte under render,
+  // Siste fullførte lasting (nøkkel + resultat). Cachen leses direkte under render,
   // så effekten gjør bare asynkront arbeid.
   const [res, setRes] = useState({ key: null, data: null, error: null });
   const [tick, setTick] = useState(0);
@@ -225,25 +273,19 @@ export function useMaData(key, loader, enabled = true) {
   useEffect(() => { loaderRef.current = loader; });
 
   useEffect(() => {
-    if (!enabled || !key || cacheGet(key)) return undefined;
+    if (!enabled || !key || isFresh(dataCache.get(key))) return undefined;
     let cancelled = false;
-    Promise.resolve()
-      .then(() => loaderRef.current())
-      .then(data => {
-        dataCache.set(key, { data, ts: Date.now() });
-        if (!cancelled) setRes({ key, data, error: null });
-      })
-      .catch(e => {
-        if (!cancelled) setRes({ key, data: null, error: e?.message || 'Feil ved lasting' });
-      });
+    loadShared(key, () => loaderRef.current())
+      .then(data => { if (!cancelled) setRes({ key, data, error: null }); })
+      .catch(e => { if (!cancelled) setRes({ key, data: null, error: e?.message || 'Feil ved lasting' }); });
     return () => { cancelled = true; };
   }, [key, enabled, tick]);
 
-  const cached = cacheGet(key);
+  const cached = key ? dataCache.get(key) : null;
   const own = res.key === key;
   const data = cached ? cached.data : own ? res.data : null;
   const error = !cached && own ? res.error : null;
-  const loading = !!(enabled && key && !cached && !(own && (res.data != null || res.error)));
+  const loading = !!(enabled && key && !cached && !(own && res.error));
   const reload = () => { if (key) dataCache.delete(key); setRes({ key: null, data: null, error: null }); setTick(t => t + 1); };
   return { data, loading, error, reload };
 }
@@ -267,7 +309,7 @@ export function pushRecentItem(item) {
     item_id: item.item_id, provider: item.provider, uri: item.uri, name: item.name,
     media_type: item.media_type, owner: item.owner, year: item.year,
     artists: (item.artists || []).slice(0, 2).map(a => ({ item_id: a.item_id, provider: a.provider, uri: a.uri, name: a.name, media_type: 'artist' })),
-    image_url: imgOf(item) || undefined,
+    image: imageObjOf(item) || undefined,
   };
   const list = loadRecentItems().filter(i => i.uri !== item.uri);
   list.unshift(slim);

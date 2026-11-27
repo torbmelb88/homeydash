@@ -54,7 +54,7 @@ export function resolveTileDevice(devices, deviceId, fallbackEntityId = null) {
 // Local http services that nginx reverse-proxies under /svc/<port>/ so the
 // HTTPS dashboard can reach them same-origin (avoids mixed-content blocking).
 // Keep in sync with the /svc/<port>/ locations in config/nginx/dashboard.conf.
-const PROXIED_SERVICE_PORTS = new Set(['8989', '7878', '8093', '8085', '5000', '1984']);
+const PROXIED_SERVICE_PORTS = new Set(['8989', '7878', '8093', '8085', '5000', '1984', '8095']);
 
 /**
  * Rewrites a configured local service URL (Sonarr/Radarr/qBittorrent/Frigate)

@@ -8,10 +8,11 @@ import {
 } from 'lucide-react';
 import { maAPI } from '../../services/ma-api';
 import {
-  imgOf, subtitleOf, artistNames, fmtTime, fmtDurationLong, greeting,
+  imgOf, imgDirectOf, subtitleOf, artistNames, fmtTime, fmtDurationLong, greeting,
   TYPE_LABEL, TYPE_PLURAL, TYPE_ICON, useMaData, isSameTrack, useArtColor,
   loadRecentItems, pushRecentItem, removeRecentItem, isTouchDevice,
 } from './musicUtils';
+import { useMusicSearch } from './useMusicSearch';
 
 const stop = (e) => { e.stopPropagation(); };
 
@@ -27,18 +28,21 @@ export function Empty({ children, error }) {
   return <div className={`mp-empty${error ? ' mp-empty--error' : ''}`}>{children}</div>;
 }
 
-const brokenImages = new Set(); // URL-er som ga lastefeil (MA-genererte spillelister uten bilde o.l.)
+const brokenImages = new Set(); // URL-er som ga lastefeil
 
 export function Art({ item, type = item?.media_type, size, className = '', round }) {
   const Icon = TYPE_ICON[type] || Music;
-  const src = imgOf(item);
-  const [broken, setBroken] = useState(null);
+  // Miniatyr i riktig størrelse fra MA sin bildeproxy; kildens eget bilde som reserve
+  const primary = imgOf(item, size || undefined);
+  const direct = imgDirectOf(item);
+  const [, bump] = useState(0);
+  const src = [primary, direct].find(u => u && !brokenImages.has(u)) || null;
   const style = size ? { width: size, height: size } : undefined;
   const cls = `mp-art${round || type === 'artist' ? ' mp-art--round' : ''} ${className}`;
-  if (src && broken !== src && !brokenImages.has(src)) {
+  if (src) {
     return (
-      <img className={cls} src={src} alt="" style={style} loading="lazy" draggable={false}
-        onError={() => { brokenImages.add(src); setBroken(src); }} />
+      <img className={cls} src={src} alt="" style={style} loading="lazy" decoding="async" draggable={false}
+        onError={() => { brokenImages.add(src); bump(n => n + 1); }} />
     );
   }
   return <div className={`${cls} mp-art--empty`} style={style}><Icon size={size ? Math.max(14, size * 0.42) : 28} /></div>;
@@ -186,9 +190,13 @@ export function TrackRow({ track, index, ui, showArt, showAlbum, onPlay, menuCon
   );
 }
 
-export function TrackList({ tracks, ui, container, showArt, showAlbum, startIndex = 0 }) {
+const TRACK_CHUNK = 200; // spillelister på tusenvis av spor tegnes i porsjoner
+
+export function TrackList({ tracks: allTracks, ui, container, showArt, showAlbum, startIndex = 0 }) {
   const wide = ui.layout === 'wide';
   const albumCol = showAlbum && wide;
+  const [shown, setShown] = useState(TRACK_CHUNK);
+  const tracks = allTracks.length > shown ? allTracks.slice(0, shown) : allTracks;
   return (
     <div className={`mp-tracklist${albumCol ? ' mp-tracklist--album' : ''}${showArt ? ' mp-tracklist--art' : ''}`}>
       {wide && (
@@ -216,6 +224,11 @@ export function TrackList({ tracks, ui, container, showArt, showAlbum, startInde
             : ui.engine.play(t))}
         />
       ))}
+      {allTracks.length > tracks.length && (
+        <button className="mp-linkbtn mp-linkbtn--block" onClick={() => setShown(n => n + TRACK_CHUNK)}>
+          Vis flere ({allTracks.length - tracks.length} igjen)
+        </button>
+      )}
     </div>
   );
 }
@@ -260,8 +273,8 @@ export function HomeView({ ui }) {
         )}
       </div>
 
-      {!on && (
-        <Empty>Ikke tilkoblet Music Assistant – kobler til…</Empty>
+      {!on && !quick.length && !recentItems.length && (
+        <Empty>{ui.engine.maOffline ? 'Ikke tilkoblet Music Assistant' : 'Kobler til Music Assistant…'}</Empty>
       )}
 
       {quick.length > 0 && (
@@ -292,51 +305,56 @@ export function HomeView({ ui }) {
 
 // ── Søk ────────────────────────────────────────────────────────────
 
-const SEARCH_TYPES = ['track', 'artist', 'album', 'playlist', 'radio'];
 const FILTERS = [
   { key: 'all', label: 'Alt' }, { key: 'track', label: 'Spor' }, { key: 'artist', label: 'Artister' },
   { key: 'album', label: 'Album' }, { key: 'playlist', label: 'Spillelister' }, { key: 'radio', label: 'Radio' },
 ];
-const searchMemo = { query: '', results: null, filter: 'all' }; // overlever navigasjon
+const searchMemo = { filter: 'all' }; // overlever navigasjon (søkeordet huskes i useMusicSearch)
 
-const resultsOf = (results, type) => {
-  if (!results) return [];
-  const map = { track: results.tracks, artist: results.artists, album: results.albums, playlist: results.playlists, radio: results.radio || results.radios };
-  return map[type] || [];
-};
+// Én linje under søkefeltet som sier hva som fortsatt pågår. Biblioteket svarer
+// straks; strømmetjenestene kan bruke flere sekunder (se useMusicSearch).
+function SearchStatus({ s, on, offline }) {
+  if (!s.query.trim()) return null;
+  const busy = (text) => <div className="mp-search-status"><Loader size={14} className="mp-spin" /><span>{text}</span></div>;
+  if (!on) {
+    return offline
+      ? <div className="mp-search-status mp-search-status--warn"><span>Ikke tilkoblet Music Assistant</span></div>
+      : busy('Kobler til Music Assistant…');
+  }
+  if (s.failed) {
+    return (
+      <div className="mp-search-status mp-search-status--warn">
+        <span>Fikk ikke svar fra strømmetjenestene{s.error ? ` (${s.error})` : ''}.</span>
+        <button className="mp-linkbtn" onClick={s.retry}>Prøv igjen</button>
+      </div>
+    );
+  }
+  if (s.slow) return busy('Strømmetjenesten svarer tregt – venter fortsatt på treff…');
+  if (s.pending && !s.busy) return busy('Søker i strømmetjenestene…');
+  return null;
+}
 
 export function SearchView({ ui }) {
-  const [query, setQuery] = useState(searchMemo.query);
-  const [results, setResults] = useState(searchMemo.results);
-  const [filter, setFilter] = useState(searchMemo.filter);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  const on = ui.engine.maConnected;
+  const s = useMusicSearch(on);
+  const { query, results } = s;
+  const q = query.trim();
+  const [filterState, setFilterState] = useState(searchMemo.filter);
   const [recent, setRecent] = useState(loadRecentItems);
   const inputRef = useRef(null);
-  const reqRef = useRef(0);
-  const on = ui.engine.maConnected;
 
-  useEffect(() => { searchMemo.query = query; searchMemo.results = results; searchMemo.filter = filter; }, [query, results, filter]);
   useEffect(() => { if (!isTouchDevice()) inputRef.current?.focus(); }, []);
 
-  // Tilstand oppdateres i handleren; effekten planlegger bare selve søket (debounce 350 ms)
-  const changeQuery = (q) => {
-    setQuery(q);
-    setError(null);
-    if (!q.trim()) { setResults(null); setLoading(false); } else setLoading(true);
+  useEffect(() => { searchMemo.filter = filterState; }, [filterState]);
+  const setFilter = (f) => {
+    setFilterState(f);
+    if (f !== 'all') s.loadMore(f); // oversikten har 10 per type – hent flere for den valgte
   };
-  useEffect(() => {
-    const q = query.trim();
-    if (!q || !on) return undefined;
-    const id = ++reqRef.current;
-    const t = setTimeout(() => {
-      maAPI.search(q, SEARCH_TYPES, 25)
-        .then(r => { if (reqRef.current === id) { setResults(r || {}); setLoading(false); } })
-        .catch(e => { if (reqRef.current === id) { setError(`Søk feilet: ${e?.message || e}`); setLoading(false); } });
-    }, 350);
-    return () => clearTimeout(t);
-  }, [query, on]);
-  const shownError = error || (query.trim() && !on ? 'Ikke tilkoblet Music Assistant' : null);
+  // Nytt søkeord → tilbake til oversikten (ellers ville hvert tastetrykk hentet «flere» fra Spotify)
+  const changeQuery = (v) => {
+    s.setQuery(v);
+    if (filterState !== 'all') setFilterState('all');
+  };
 
   // Husk elementer man åpner/spiller fra søk
   const sui = useMemo(() => ({
@@ -348,19 +366,23 @@ export function SearchView({ ui }) {
     },
   }), [ui]);
 
-  const tracks = resultsOf(results, 'track');
-  const artists = resultsOf(results, 'artist');
-  const albums = resultsOf(results, 'album');
-  const playlists = resultsOf(results, 'playlist');
-  const radios = resultsOf(results, 'radio');
-  const hasAny = tracks.length + artists.length + albums.length + playlists.length + radios.length > 0;
+  const tracks = results.track;
+  const artists = results.artist;
+  const albums = results.album;
+  const playlists = results.playlist;
+  const radios = results.radio;
+  const filter = filterState !== 'all' && results[filterState]?.length ? filterState : 'all';
+  const more = filter !== 'all' ? s.more[filter] : null;
+  const filtered = filter === 'all' ? [] : (more?.items && more.items.length >= results[filter].length ? more.items : results[filter]);
 
   const top = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const match = (it) => (it.name || '').toLowerCase() === q;
-    return artists.find(match) || albums.find(match) || playlists.find(match) || tracks.find(match)
-      || artists[0] || tracks[0] || albums[0] || playlists[0] || radios[0] || null;
-  }, [query, artists, albums, playlists, tracks, radios]);
+    const ql = q.toLowerCase();
+    const match = (it) => (it.name || '').toLowerCase() === ql;
+    return artists.find(match) || albums.find(match) || playlists.find(match) || tracks.find(match) || radios.find(match)
+      || artists[0] || tracks[0] || albums[0] || playlists[0]
+      // Radio svarer lenge før Spotify: ikke la en tilfeldig stasjon bli «beste treff» i mellomtiden
+      || (s.pending ? null : radios[0]) || null;
+  }, [q, artists, albums, playlists, tracks, radios, s.pending]);
 
   const removeRecent = (uri) => setRecent(removeRecentItem(uri));
 
@@ -374,6 +396,11 @@ export function SearchView({ ui }) {
           placeholder="Hva vil du høre på?"
           value={query}
           onChange={e => changeQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            s.searchNow(); // uten å vente på debounce
+            if (isTouchDevice()) e.currentTarget.blur(); // skjul tastaturet
+          }}
           enterKeyHint="search"
           autoCorrect="off"
           autoCapitalize="off"
@@ -386,9 +413,9 @@ export function SearchView({ ui }) {
         )}
       </div>
 
-      {query.trim() && results && hasAny && (
+      {q && s.hasAny && (
         <div className="mp-chips">
-          {FILTERS.filter(f => f.key === 'all' || resultsOf(results, f.key).length > 0).map(f => (
+          {FILTERS.filter(f => f.key === 'all' || results[f.key].length > 0).map(f => (
             <button key={f.key} className={`mp-chip${filter === f.key ? ' mp-chip--on' : ''}`} onClick={() => setFilter(f.key)}>
               {f.label}
             </button>
@@ -396,7 +423,9 @@ export function SearchView({ ui }) {
         </div>
       )}
 
-      {!query.trim() && (
+      <SearchStatus s={s} on={on} offline={ui.engine.maOffline} />
+
+      {!q && (
         recent.length ? (
           <section className="mp-shelf">
             <div className="mp-shelf-head"><h2 className="mp-h2">Nylige søk</h2>
@@ -416,11 +445,16 @@ export function SearchView({ ui }) {
         )
       )}
 
-      {query.trim() && on && loading && !results && <Spinner />}
-      {shownError && <Empty error>{shownError}</Empty>}
-      {query.trim() && results && !loading && !hasAny && !shownError && <Empty>Ingen treff for «{query.trim()}»</Empty>}
+      {q && s.busy && <Spinner />}
+      {q && on && s.error && !s.failed && <Empty error>Søk feilet: {s.error}</Empty>}
+      {q && on && !s.busy && !s.pending && !s.hasAny && !s.failed && !s.error && (
+        <Empty>
+          Ingen treff for «{q}»
+          {s.shortQuery && <><br />Skriv minst to tegn for å søke i strømmetjenestene.</>}
+        </Empty>
+      )}
 
-      {query.trim() && results && hasAny && filter === 'all' && (
+      {q && s.hasAny && filter === 'all' && (
         <>
           <div className="mp-search-top">
             {top && (
@@ -451,11 +485,14 @@ export function SearchView({ ui }) {
         </>
       )}
 
-      {query.trim() && results && hasAny && filter === 'track' && (
-        <TrackList tracks={tracks} ui={sui} showArt showAlbum />
+      {q && s.hasAny && filter === 'track' && (
+        <TrackList tracks={filtered} ui={sui} showArt showAlbum />
       )}
-      {query.trim() && results && hasAny && filter !== 'all' && filter !== 'track' && (
-        <CardGrid items={resultsOf(results, filter)} type={filter} ui={sui} />
+      {q && s.hasAny && filter !== 'all' && filter !== 'track' && (
+        <CardGrid items={filtered} type={filter} ui={sui} />
+      )}
+      {q && filter !== 'all' && more?.loading && (
+        <div className="mp-search-status"><Loader size={14} className="mp-spin" /><span>Henter flere…</span></div>
       )}
     </div>
   );
@@ -505,9 +542,9 @@ export function LibraryView({ ui, type: initialType = 'playlist' }) {
         <input className="mp-search-input" placeholder={`Filtrer ${TYPE_PLURAL[type].toLowerCase()}…`} value={filter} onChange={e => setFilter(e.target.value)} />
         {filter && <button className="mp-iconbtn mp-search-clear" onClick={() => setFilter('')}><X size={16} /></button>}
       </div>
-      {!on && <Empty>Ikke tilkoblet Music Assistant</Empty>}
+      {!on && !data && <Empty>{ui.engine.maOffline ? 'Ikke tilkoblet Music Assistant' : 'Kobler til Music Assistant…'}</Empty>}
       {error && <Empty error>{error}</Empty>}
-      {loading && !data && <Spinner />}
+      {on && loading && !data && <Spinner />}
       {data && !items.length && <Empty>{filter ? 'Ingen treff' : `Ingen ${TYPE_PLURAL[type].toLowerCase()} i biblioteket`}</Empty>}
       {items.length > 0 && (
         <>
@@ -621,11 +658,11 @@ export function DetailView({ item, ui }) {
         <button className="mp-iconbtn mp-iconbtn--lg" onClick={(e) => ui.openMenu(shown, e)} title="Mer"><Ellipsis size={22} /></button>
       </div>
 
-      {!on && <Empty>Ikke tilkoblet Music Assistant</Empty>}
+      {!on && !list.length && <Empty>{ui.engine.maOffline ? 'Ikke tilkoblet Music Assistant' : 'Kobler til Music Assistant…'}</Empty>}
 
       {type !== 'artist' && (
         <>
-          {tracks.loading && !tracks.data && <Spinner />}
+          {on && tracks.loading && !tracks.data && <Spinner />}
           {tracks.error && <Empty error>{tracks.error}</Empty>}
           {tracks.data && !list.length && <Empty>Ingen spor funnet</Empty>}
           {list.length > 0 && (
@@ -638,7 +675,7 @@ export function DetailView({ item, ui }) {
         <>
           <section className="mp-section">
             <h2 className="mp-h2">Populære</h2>
-            {artistTracks.loading && !artistTracks.data && <Spinner />}
+            {on && artistTracks.loading && !artistTracks.data && <Spinner />}
             {artistTracks.error && <Empty error>{artistTracks.error}</Empty>}
             {artistTracks.data && !list.length && <Empty>Ingen spor funnet</Empty>}
             {topTracks.length > 0 && <TrackList tracks={topTracks} ui={ui} container={shown} showArt />}
@@ -648,7 +685,7 @@ export function DetailView({ item, ui }) {
               </button>
             )}
           </section>
-          {artistAlbums.loading && !artistAlbums.data && <Spinner />}
+          {on && artistAlbums.loading && !artistAlbums.data && <Spinner />}
           <Shelf title="Album" items={albums.albums} type="album" ui={ui} sub={(a) => (a.year ? `${a.year} · Album` : 'Album')} />
           <Shelf title="Singler og EP-er" items={albums.singles} type="album" ui={ui} sub={(a) => (a.year ? `${a.year} · Singel` : 'Singel')} />
           <Shelf title="Annet" items={albums.other} type="album" ui={ui} />
@@ -660,10 +697,13 @@ export function DetailView({ item, ui }) {
 
 // ── Kø ─────────────────────────────────────────────────────────────
 
+const QUEUE_CHUNK = 100; // køpanelet står ofte åpent – ikke tegn 500 rader for hver oppdatering
+
 export function QueueView({ ui, panel }) {
   const { engine } = ui;
-  const { queue, queueItems, queueLoading, activeQueueId, activePlayer, maConnected } = engine;
+  const { queue, queueItems, queueLoading, activeQueueId, activePlayer, maConnected, maOffline } = engine;
   const [showEarlier, setShowEarlier] = useState(false);
+  const [upcomingShown, setUpcomingShown] = useState(QUEUE_CHUNK);
 
   const items = useMemo(() => [...queueItems].sort((a, b) => (a.sort_index ?? 0) - (b.sort_index ?? 0)), [queueItems]);
   let currentIdx = -1;
@@ -701,7 +741,7 @@ export function QueueView({ ui, panel }) {
         </div>
       </div>
 
-      {!maConnected && <Empty>Ikke tilkoblet Music Assistant</Empty>}
+      {!maConnected && !items.length && !current && <Empty>{maOffline ? 'Ikke tilkoblet Music Assistant' : 'Kobler til Music Assistant…'}</Empty>}
       {maConnected && !activeQueueId && <Empty>Velg en høyttaler for å se køen</Empty>}
       {maConnected && activeQueueId && !queueLoading && !items.length && !current && (
         <Empty>Køen er tom. Finn noe å spille under Søk eller Hjem.</Empty>
@@ -717,7 +757,12 @@ export function QueueView({ ui, panel }) {
       {upcoming.length > 0 && (
         <section className="mp-section">
           <h3 className="mp-h3">Neste i køen</h3>
-          {upcoming.map((it, i) => row(it, i, i))}
+          {upcoming.slice(0, upcomingShown).map((it, i) => row(it, i, i))}
+          {upcoming.length > upcomingShown && (
+            <button className="mp-linkbtn mp-linkbtn--block" onClick={() => setUpcomingShown(n => n + QUEUE_CHUNK)}>
+              Vis flere ({upcoming.length - upcomingShown} igjen)
+            </button>
+          )}
         </section>
       )}
       {earlier.length > 0 && (
