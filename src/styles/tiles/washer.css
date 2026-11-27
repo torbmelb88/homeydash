@@ -1,0 +1,157 @@
+/* Vaskemaskin-flis: beholdere (vaskemiddel/tøymykner) og dosering i trommelen */
+
+/* ── Beholdere ─────────────────────────────────────────────── */
+.wm-tanks {
+    display: flex;
+    justify-content: space-around;
+    gap: 12px;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    padding: 12px 10px 10px;
+}
+
+.wm-tank {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    text-align: center;
+}
+
+.wm-tank-figure {
+    position: relative;
+    width: 44px;
+    height: 62px;
+    margin-bottom: 6px;
+}
+
+.wm-tank-figure svg {
+    display: block;
+}
+
+.wm-tank-cap {
+    fill: rgba(255, 255, 255, 0.35);
+}
+
+.wm-tank-back {
+    fill: rgba(255, 255, 255, 0.05);
+}
+
+.wm-tank-outline {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.35);
+    stroke-width: 2;
+}
+
+.wm-tank-level {
+    transition: transform 0.8s ease;
+}
+
+.wm-tank-wave {
+    animation: wm-tank-wave 3.2s linear infinite;
+}
+
+@keyframes wm-tank-wave {
+    from { transform: translateX(0); }
+    to   { transform: translateX(-36px); }
+}
+
+.wm-tank-icon {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 26px;
+    display: flex;
+    justify-content: center;
+    color: rgba(255, 255, 255, 0.9);
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+    pointer-events: none;
+}
+
+.wm-tank-name {
+    font-size: 0.72rem;
+    color: var(--color-text-secondary);
+    line-height: 1.2;
+}
+
+.wm-tank-status {
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-top: 2px;
+}
+
+.wm-tank.is-empty .wm-tank-outline {
+    stroke: var(--color-warning, #f59e0b);
+    stroke-dasharray: 4 3;
+}
+
+.wm-tank.is-empty .wm-tank-wave {
+    animation: none;
+}
+
+.wm-tank.is-empty .wm-tank-icon,
+.wm-tank.is-empty .wm-tank-status {
+    color: var(--color-warning, #f59e0b);
+}
+
+.wm-tank.is-empty .wm-tank-figure {
+    animation: wm-tank-blink 2.4s ease-in-out infinite;
+}
+
+@keyframes wm-tank-blink {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.55; }
+}
+
+/* ── Dosering i trommelen ──────────────────────────────────── */
+.wm-doses {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+.wm-dose {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    color: var(--color-text-primary);
+}
+
+.wm-dose-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+}
+
+.wm-dose-bars span {
+    width: 3px;
+    border-radius: 1px;
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.wm-dose-bars span:nth-child(1) { height: 5px; }
+.wm-dose-bars span:nth-child(2) { height: 9px; }
+.wm-dose-bars span:nth-child(3) { height: 13px; }
+
+.wm-dose-bars span.is-on {
+    background: var(--color-text-primary);
+}
+
+/* Doseres ikke: dempet og krysset ut */
+.wm-dose.is-off {
+    color: var(--color-text-tertiary, rgba(255, 255, 255, 0.4));
+}
+
+.wm-dose.is-off::after {
+    content: '';
+    position: absolute;
+    left: -2px;
+    right: -2px;
+    top: 50%;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--color-text-secondary);
+    transform: rotate(-24deg);
+}

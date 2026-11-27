@@ -1,14 +1,74 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useId } from 'react';
 import { useHomey } from '../../context/HomeyContext';
-import { Activity, Clock, Thermometer, Droplets } from 'lucide-react';
+import { Activity, Clock, Thermometer, Bubbles, Flower2 } from 'lucide-react';
 import useIsMobile from '../../hooks/useIsMobile';
 import { getMachinePopupCfg, parseKeywords } from '../../services/popup-settings';
 
 // Dosering: hvor mye maskinen bruker per vask (HA-entitetene heter «*_type», men er mengde)
 const DOSE_LABELS = { empty: 'Ingen', low: 'Lav', medium: 'Middels', high: 'Høy' };
 // Doserings-capability → tilhørende «tomt»-varsel
-const DOSE_ALARM = { laundry_detergent_amount: 'alarm_detergent', laundry_softener_amount: 'alarm_softener' };
-const ALARM_DOSE = { alarm_detergent: 'laundry_detergent_amount', alarm_softener: 'laundry_softener_amount' };
+const CAP_TITLES = { laundry_washer_temperature: 'Temperatur', laundry_washer_speed: 'Sentrifugering', laundry_washer_program: 'Program', laundry_washer_mode: 'Modus', operational_state: 'Status', meter_remaining_time: 'Tid igjen', meter_countdown: 'Nedtelling', measure_power: 'Effekt' };
+const DOSE_LEVEL = { empty: 0, low: 1, medium: 2, high: 3 };
+// Dosering vises som ikon + barer inne i trommelen; beholderstatus som tegnede beholdere.
+// Blomsten er det vanlige tøymykner-symbolet i såpeskuffen.
+const DOSES = {
+    laundry_detergent_amount: { Icon: Bubbles, name: 'Vaskemiddel' },
+    laundry_softener_amount: { Icon: Flower2, name: 'Tøymykner' },
+};
+const TANKS = {
+    alarm_detergent: { Icon: Bubbles, color: '#38bdf8' },
+    alarm_softener: { Icon: Flower2, color: '#c084fc' },
+};
+
+// Beholder som står full (bølger) eller tom (stiplet, oransje). Sensoren sier bare
+// «må fylles» eller ikke – det finnes ikke noe nivå i prosent.
+const TankGauge = ({ empty, color, Icon, name }) => {
+    const clipId = `wm-tank-${useId().replace(/[^a-zA-Z0-9]/g, '')}`;
+    const level = empty ? 0.06 : 0.78;
+    const y = 58 - level * 50;
+    return (
+        <div className={`wm-tank${empty ? ' is-empty' : ''}`}>
+            <div className="wm-tank-figure">
+                <svg viewBox="0 0 44 62" width="44" height="62" aria-hidden="true">
+                    <defs>
+                        <clipPath id={clipId}><rect x="4" y="8" width="36" height="50" rx="8" /></clipPath>
+                    </defs>
+                    <rect className="wm-tank-cap" x="15" y="2" width="14" height="6" rx="2" />
+                    <g clipPath={`url(#${clipId})`}>
+                        <rect className="wm-tank-back" x="4" y="8" width="36" height="50" />
+                        <g className="wm-tank-level" style={{ transform: `translateY(${y}px)` }}>
+                            <path
+                                className="wm-tank-wave"
+                                d="M0 0 q9 -3 18 0 t18 0 t18 0 t18 0 t18 0 t18 0 V60 H0 Z"
+                                fill={empty ? 'var(--color-warning, #f59e0b)' : color}
+                                opacity="0.85"
+                            />
+                        </g>
+                    </g>
+                    <rect className="wm-tank-outline" x="4" y="8" width="36" height="50" rx="8" />
+                </svg>
+                <div className="wm-tank-icon"><Icon size={16} /></div>
+            </div>
+            <span className="wm-tank-name">{name}</span>
+            <span className="wm-tank-status">{empty ? 'Fyll på' : 'OK'}</span>
+        </div>
+    );
+};
+
+// Dosering for valgt program: ikon + tre barer (lav/middels/høy), krysset ut når det ikke doseres.
+const DoseIndicator = ({ Icon, name, value, size }) => {
+    const level = DOSE_LEVEL[value];
+    if (level === undefined) return null;
+    const text = level === 0 ? 'doseres ikke' : `${DOSE_LABELS[value].toLowerCase()} dosering`;
+    return (
+        <div className={`wm-dose${level === 0 ? ' is-off' : ''}`} title={`${name}: ${text}`} aria-label={`${name}: ${text}`}>
+            <Icon size={size} />
+            <div className="wm-dose-bars">
+                {[1, 2, 3].map(n => <span key={n} className={n <= level ? 'is-on' : ''} />)}
+            </div>
+        </div>
+    );
+};
 
 
 // Norske navn for HA-integrasjonens rå verdier (Homey leverer egne titler via options).
@@ -164,7 +224,16 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
 
     const resolvedTimeValue = resolvedTimeCapability ? getCapValue(resolvedTimeCapability) : null;
 
-    const selectedCaps = new Set((tile.expandedCapabilities || []).map(c => c.id));
+    const expandedCaps = tile.expandedCapabilities || [];
+    // Dosering vises i trommelen (utvidet), beholdere samlet i ett kort – resten som vanlige kort
+    const doseCaps = expandedCaps.filter(c => DOSES[c.id] && getCapValue(c.id) != null);
+    const tankCaps = expandedCaps.filter(c => TANKS[c.id] && typeof getCapValue(c.id) === 'boolean');
+    const panelCaps = expandedCaps.filter(c => !DOSES[c.id]);
+
+    // Lange statusord («Sentrifugerer») krympes så de får plass i trommelen
+    const longestWord = String(opState || '').split(/\s+/).reduce((m, w) => Math.max(m, w.length), 0);
+    const fitChars = expanded ? (isMobile ? 8 : 10) : 7.5;
+    const stateFontRem = (expanded ? 1.5 : 1) * Math.min(1, fitChars / (longestWord || 1));
 
     // Ferdig-popupen («Er den tømt?») håndteres globalt av
     // FinishedPromptManager i App.jsx — vises uansett aktiv side.
@@ -290,7 +359,7 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                         width: '80%' // Restrict width to ensure wrapping happens inside bubble
                     }}>
                         <span style={{
-                            fontSize: expanded ? '1.5rem' : '1rem',
+                            fontSize: `${stateFontRem}rem`,
                             fontWeight: 'bold',
                             color: 'var(--color-text-primary)',
                             textShadow: '0 2px 4px rgba(0,0,0,0.8)',
@@ -372,11 +441,25 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                             }
                             return null;
                         })()}
+
+                        {expanded && doseCaps.length > 0 && (
+                            <div className="wm-doses">
+                                {doseCaps.map(c => (
+                                    <DoseIndicator
+                                        key={c.id}
+                                        Icon={DOSES[c.id].Icon}
+                                        name={c.title || DOSES[c.id].name}
+                                        value={getCapValue(c.id)}
+                                        size={isMobile ? 15 : 17}
+                                    />
+                                ))}
+                            </div>
+                        )}
                     </div>
                 </div>
 
                 {/* Expanded Capabilities Panel – kun i stor visning */}
-                {expanded && tile.expandedCapabilities && tile.expandedCapabilities.length > 0 && (
+                {expanded && panelCaps.length > 0 && (
                     <div style={{
                         display: isMobile ? 'grid' : 'flex',
                         gridTemplateColumns: isMobile ? '1fr 1fr' : undefined,
@@ -387,42 +470,33 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                         maxWidth: isMobile ? '100%' : '220px',
                         alignSelf: 'center',
                     }}>
-                        {tile.expandedCapabilities.map(capConfig => {
-                            // Tomt-varselet vises i doseringskortet når begge er valgt
-                            const doseCap = ALARM_DOSE[capConfig.id];
-                            if (doseCap && selectedCaps.has(doseCap) && getCapValue(doseCap) != null) return null;
+                        {panelCaps.map(capConfig => {
+                            // Beholderne tegnes samlet i ett kort, der den første av dem står
+                            if (TANKS[capConfig.id]) {
+                                if (tankCaps[0]?.id !== capConfig.id) return null;
+                                return (
+                                    <div key="tanks" className="wm-tanks" style={{ gridColumn: isMobile ? '1 / -1' : undefined }}>
+                                        {tankCaps.map(c => (
+                                            <TankGauge
+                                                key={c.id}
+                                                empty={getCapValue(c.id) === true}
+                                                color={TANKS[c.id].color}
+                                                Icon={TANKS[c.id].Icon}
+                                                name={c.title || device?.capabilitiesObj?.[c.id]?.title || c.id}
+                                            />
+                                        ))}
+                                    </div>
+                                );
+                            }
                             const rawVal = getCapValue(capConfig.id);
                             let displayVal = getCapDisplayValue(capConfig.id);
                             if (rawVal === undefined || rawVal === null) return null;
-                            let capTitle = capConfig.title || device?.capabilitiesObj?.[capConfig.id]?.title || capConfig.id;
-                            let subText;
-                            let subColor;
+                            const capTitle = capConfig.title || device?.capabilitiesObj?.[capConfig.id]?.title || CAP_TITLES[capConfig.id] || capConfig.id;
                             // React rendrer ikke rå boolean-verdier — formater som tekst
                             let valueColor;
                             if (typeof rawVal === 'boolean') {
-                                const isEmptyAlarm = capConfig.id === 'alarm_detergent' || capConfig.id === 'alarm_softener';
-                                displayVal = isEmptyAlarm ? (rawVal ? 'Tomt' : 'OK') : (rawVal ? 'Ja' : 'Nei');
+                                displayVal = rawVal ? 'Ja' : 'Nei';
                                 if (rawVal && capConfig.id.startsWith('alarm_')) valueColor = 'var(--color-warning, #f59e0b)';
-                            }
-                            // Dosering (mengde som brukes) – med «tomt» når beholderen må fylles
-                            const doseAlarm = DOSE_ALARM[capConfig.id];
-                            if (doseAlarm) {
-                                displayVal = DOSE_LABELS[rawVal] || rawVal;
-                                // Beholderstatus er uavhengig av doseringen: den sier om det må
-                                // fylles på, også når middelet ikke doseres nå.
-                                const alarm = getCapValue(doseAlarm);
-                                const merged = selectedCaps.has(doseAlarm);
-                                if (alarm === true) {
-                                    subText = 'Tom beholder – fyll på';
-                                    subColor = 'var(--color-warning, #f59e0b)';
-                                } else if (merged && alarm === false) {
-                                    subText = 'Nok i beholderen';
-                                }
-                                // Ett kort per middel: «Vaskemiddel» i stedet for «Mengde vaskemiddel»
-                                if (merged) {
-                                    displayVal = rawVal === 'empty' ? 'Doseres ikke' : `${displayVal} dosering`;
-                                    if (!capConfig.title) capTitle = device?.capabilitiesObj?.[doseAlarm]?.title || capTitle;
-                                }
                             }
                             return (
                                 <div key={capConfig.id} style={{
@@ -434,9 +508,6 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                                 }}>
                                     <span style={{ fontSize: '0.72rem', color: 'var(--color-text-secondary)', marginBottom: '4px' }}>{capTitle}</span>
                                     <span style={{ fontSize: '1rem', fontWeight: 600, color: valueColor }}>{displayVal}</span>
-                                    {subText && (
-                                        <span style={{ fontSize: '0.72rem', color: subColor || 'var(--color-text-secondary)', marginTop: '2px' }}>{subText}</span>
-                                    )}
                                 </div>
                             );
                         })}

@@ -381,7 +381,7 @@ export const DEMO_TILES = [
     // Maskiner
     {
         id: 'dt-vaskemaskin', pageId: 'demo-maskiner', type: 'cleaning', size: '2x1', deviceId: 'composite:demo-washer',
-        expandedCapabilities: ['laundry_washer_temperature', 'laundry_washer_speed', 'laundry_detergent_amount', 'laundry_softener_amount'],
+        expandedCapabilities: ['laundry_washer_temperature', 'laundry_washer_speed', 'alarm_detergent', 'alarm_softener', 'laundry_detergent_amount', 'laundry_softener_amount'].map(id => ({ id })),
     },
     { id: 'dt-vvb', pageId: 'demo-maskiner', type: 'water-heater', size: '2x1', deviceId: 'composite:demo-vvb', settings: {} },
     { id: 'dt-lader', pageId: 'demo-maskiner', type: 'ev-charger', size: '2x2', settings: { deviceId: 'composite:demo-charger' } },
