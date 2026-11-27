@@ -1004,6 +1004,16 @@ export const applyEntityUpdateToDevice = (device, entityState) => {
                     }
                     return updatedDevice;
                 }
+                // Dosering: select.*_detergent_type / *_softener_type heter «type» i integrasjonen,
+                // men er MENGDEN som doseres (empty = ingen, low, medium, high).
+                if (domain === 'select' && (obj.endsWith('_detergent_type') || obj.endsWith('_softener_type'))) {
+                    const isDetergent = obj.endsWith('_detergent_type');
+                    const capId = isDetergent ? 'laundry_detergent_amount' : 'laundry_softener_amount';
+                    const known = value && value !== 'unknown' && value !== 'unavailable';
+                    addCap(capId, known ? value : null, null, 'string');
+                    updatedDevice.capabilitiesObj[capId].title = isDetergent ? 'Mengde vaskemiddel' : 'Mengde tøymykner';
+                    return updatedDevice;
+                }
                 if (lowerId.includes('status') || lowerId.includes('state')) addCap('operational_state', value, null, 'string');
                 if (lowerId.includes('program')) addCap('laundry_washer_program', value, null, 'string');
                 // Countdown (phase timer) and remaining_time (total program time) are different sensors –

@@ -4,6 +4,11 @@ import { Activity, Clock, Thermometer, Droplets } from 'lucide-react';
 import useIsMobile from '../../hooks/useIsMobile';
 import { getMachinePopupCfg, parseKeywords } from '../../services/popup-settings';
 
+// Dosering: hvor mye maskinen bruker per vask (HA-entitetene heter «*_type», men er mengde)
+const DOSE_LABELS = { empty: 'Ingen', low: 'Lav', medium: 'Middels', high: 'Høy' };
+// Doserings-capability → tilhørende «tomt»-varsel
+const DOSE_ALARM = { laundry_detergent_amount: 'alarm_detergent', laundry_softener_amount: 'alarm_softener' };
+
 const WashingMachineTile = ({ tile, device, expanded = false }) => {
     const { api, settings: globalSettings } = useHomey();
     const isMobile = useIsMobile();
@@ -352,6 +357,15 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                                 const isEmptyAlarm = capConfig.id === 'alarm_detergent' || capConfig.id === 'alarm_softener';
                                 displayVal = isEmptyAlarm ? (rawVal ? 'Tomt' : 'OK') : (rawVal ? 'Ja' : 'Nei');
                                 if (rawVal && capConfig.id.startsWith('alarm_')) valueColor = 'var(--color-warning, #f59e0b)';
+                            }
+                            // Dosering (mengde som brukes) – med «tomt» når beholderen må fylles
+                            const doseAlarm = DOSE_ALARM[capConfig.id];
+                            if (doseAlarm) {
+                                displayVal = DOSE_LABELS[rawVal] || rawVal;
+                                if (rawVal !== 'empty' && getCapValue(doseAlarm) === true) {
+                                    displayVal = `${displayVal} · tomt`;
+                                    valueColor = 'var(--color-warning, #f59e0b)';
+                                }
                             }
                             return (
                                 <div key={capConfig.id} style={{

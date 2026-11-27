@@ -76,6 +76,8 @@ export const buildDemoWorld = () => {
         E('sensor.washer_spin_speed', '1400 o/min', { friendly_name: 'Vaskemaskin sentrifugering' }),
         E('binary_sensor.washer_detergent', 'off', { friendly_name: 'Vaskemiddel' }),
         E('binary_sensor.washer_softener', 'on', { friendly_name: 'Tøymykner' }),
+        E('select.washer_detergent_type', 'high', { friendly_name: 'Type vaskemiddel', options: ['empty', 'low', 'medium', 'high'] }),
+        E('select.washer_softener_type', 'low', { friendly_name: 'Type tøymykner', options: ['empty', 'low', 'medium', 'high'] }),
 
         // ── Varmtvannsbereder (composite: demo-vvb) ──────────────────────
         E('sensor.water_heater_temperature', '72.5', { friendly_name: 'Bereder temperatur', device_class: 'temperature', unit_of_measurement: '°C' }),
@@ -379,7 +381,7 @@ export const DEMO_TILES = [
     // Maskiner
     {
         id: 'dt-vaskemaskin', pageId: 'demo-maskiner', type: 'cleaning', size: '2x1', deviceId: 'composite:demo-washer',
-        expandedCapabilities: ['laundry_washer_temperature', 'laundry_washer_speed', 'alarm_detergent', 'alarm_softener'],
+        expandedCapabilities: ['laundry_washer_temperature', 'laundry_washer_speed', 'laundry_detergent_amount', 'laundry_softener_amount'],
     },
     { id: 'dt-vvb', pageId: 'demo-maskiner', type: 'water-heater', size: '2x1', deviceId: 'composite:demo-vvb', settings: {} },
     { id: 'dt-lader', pageId: 'demo-maskiner', type: 'ev-charger', size: '2x2', settings: { deviceId: 'composite:demo-charger' } },
