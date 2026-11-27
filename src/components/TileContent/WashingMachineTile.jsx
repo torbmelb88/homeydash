@@ -8,6 +8,40 @@ import { getMachinePopupCfg, parseKeywords } from '../../services/popup-settings
 const DOSE_LABELS = { empty: 'Ingen', low: 'Lav', medium: 'Middels', high: 'Høy' };
 // Doserings-capability → tilhørende «tomt»-varsel
 const DOSE_ALARM = { laundry_detergent_amount: 'alarm_detergent', laundry_softener_amount: 'alarm_softener' };
+const ALARM_DOSE = { alarm_detergent: 'laundry_detergent_amount', alarm_softener: 'laundry_softener_amount' };
+
+
+// Norske navn for HA-integrasjonens rå verdier (Homey leverer egne titler via options).
+const SPIN_LABELS = { none: 'Ingen', very_low: 'Svært lav', low: 'Lav', mid: 'Middels', high: 'Høy', very_high: 'Svært høy', max: 'Maks' };
+const WASHER_LABELS = {
+    operational_state: {
+        standby: 'Standby', weighing: 'Veier', soaking: 'Bløtlegger', washing: 'Vasker', rinsing: 'Skyller',
+        spinning: 'Sentrifugerer', drying: 'Tørker', cooling: 'Kjøler ned', under_delay_start: 'Utsatt start',
+        done: 'Ferdig', updating: 'Oppdaterer', aftercare: 'Etterbehandling', waiting_for_aftercare: 'Venter',
+        steam_caring: 'Damp', descaling: 'Avkalker', cloth_ready: 'Ferdig', waiting_for_drying: 'Venter på tørking',
+        pre_heating: 'Forvarmer', pre_heat_complete: 'Forvarmet', in_care: 'Pleie',
+    },
+    laundry_washer_program: {
+        standard: 'Standard', quick: 'Hurtig', sanitize: 'Hygiene', wool: 'Ull', air_refresh: 'Oppfriskning',
+        custom: 'Egendefinert', bedding: 'Sengetøy', down: 'Dun', silk: 'Silke', rinse_and_spin: 'Skyll og sentrifuger',
+        spin: 'Sentrifugering', baby_care: 'Babytøy', anti_allergen: 'Antiallergi', sportswear: 'Sportstøy',
+        night: 'Natt', new_clothes: 'Nye klær', shirts: 'Skjorter', synthetics: 'Syntetisk', underwear: 'Undertøy',
+        gentle: 'Skånsom', intensive: 'Intensiv', cotton_linen: 'Bomull/lin', boiling_wash: 'Kokevask',
+        soaking: 'Bløtlegging', socks: 'Sokker', towels: 'Håndklær', anti_mite: 'Antimidd', twenty_c: '20 °C',
+        t_shirts: 'T-skjorter', stain_removal: 'Flekkfjerning', mixing: 'Blandet', bath_towel: 'Badehåndklær',
+        jeans: 'Jeans', outdoors: 'Turtøy', timed_drying: 'Tidsstyrt tørking', outdoor_jackets: 'Turjakker',
+        sport_shoes: 'Joggesko', steam_care: 'Damp', descaling: 'Avkalking', deep_self_clean: 'Trommelrens',
+        pet_care: 'Kjæledyr',
+    },
+    laundry_washer_temperature: { normal: 'Normal', low: 'Lav', medium: 'Middels', high: 'Høy', max: 'Maks', twenty_c: '20 °C', ninety_c: '90 °C' },
+    laundry_washer_speed: SPIN_LABELS,
+    laundry_washer_mode: { wash: 'Vask', wash_and_dry: 'Vask og tørk', dry: 'Tørk', treatment: 'Pleie' },
+};
+// Ukjent snake_case-verdi («small_things») → «Small things»
+const prettify = (v) => {
+    const t = String(v).replace(/_/g, ' ');
+    return t.charAt(0).toUpperCase() + t.slice(1);
+};
 
 const WashingMachineTile = ({ tile, device, expanded = false }) => {
     const { api, settings: globalSettings } = useHomey();
@@ -51,6 +85,11 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
         if (options && options.values) {
             const foundOption = options.values.find(v => v.id == val);
             if (foundOption) return foundOption.title;
+        }
+        const labels = WASHER_LABELS[capId];
+        if (labels && typeof val === 'string') {
+            if (labels[val]) return labels[val];
+            if (val.includes('_') && /^[a-z0-9_]+$/.test(val)) return prettify(val);
         }
         return val;
     };
@@ -125,6 +164,8 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
 
     const resolvedTimeValue = resolvedTimeCapability ? getCapValue(resolvedTimeCapability) : null;
 
+    const selectedCaps = new Set((tile.expandedCapabilities || []).map(c => c.id));
+
     // Ferdig-popupen («Er den tømt?») håndteres globalt av
     // FinishedPromptManager i App.jsx — vises uansett aktiv side.
 
@@ -165,7 +206,7 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                     {temperature && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '1px' }}>
                             <Thermometer size={9} />
-                            <span>{temperature}{!isNaN(parseFloat(temperature)) ? '°' : ''}</span>
+                            <span>{temperature}{/^\d+([.,]\d+)?$/.test(String(temperature)) ? '°' : ''}</span>
                         </div>
                     )}
                     {spinSpeed && (
@@ -337,9 +378,9 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                 {/* Expanded Capabilities Panel – kun i stor visning */}
                 {expanded && tile.expandedCapabilities && tile.expandedCapabilities.length > 0 && (
                     <div style={{
-                        display: 'flex',
-                        flexDirection: isMobile ? 'row' : 'column',
-                        flexWrap: isMobile ? 'wrap' : 'nowrap',
+                        display: isMobile ? 'grid' : 'flex',
+                        gridTemplateColumns: isMobile ? '1fr 1fr' : undefined,
+                        flexDirection: 'column',
                         gap: '10px',
                         width: isMobile ? '100%' : undefined,
                         minWidth: isMobile ? '0' : '160px',
@@ -347,10 +388,14 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                         alignSelf: 'center',
                     }}>
                         {tile.expandedCapabilities.map(capConfig => {
+                            // Tomt-varselet vises i doseringskortet når begge er valgt
+                            const doseCap = ALARM_DOSE[capConfig.id];
+                            if (doseCap && selectedCaps.has(doseCap) && getCapValue(doseCap) != null) return null;
                             const rawVal = getCapValue(capConfig.id);
                             let displayVal = getCapDisplayValue(capConfig.id);
                             if (rawVal === undefined || rawVal === null) return null;
-                            const capTitle = capConfig.title || device?.capabilitiesObj?.[capConfig.id]?.title || capConfig.id;
+                            let capTitle = capConfig.title || device?.capabilitiesObj?.[capConfig.id]?.title || capConfig.id;
+                            let subText;
                             // React rendrer ikke rå boolean-verdier — formater som tekst
                             let valueColor;
                             if (typeof rawVal === 'boolean') {
@@ -362,9 +407,16 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                             const doseAlarm = DOSE_ALARM[capConfig.id];
                             if (doseAlarm) {
                                 displayVal = DOSE_LABELS[rawVal] || rawVal;
-                                if (rawVal !== 'empty' && getCapValue(doseAlarm) === true) {
-                                    displayVal = `${displayVal} · tomt`;
+                                const alarm = getCapValue(doseAlarm);
+                                if (rawVal !== 'empty' && alarm === true) {
+                                    subText = 'Tomt – fyll på';
                                     valueColor = 'var(--color-warning, #f59e0b)';
+                                } else if (selectedCaps.has(doseAlarm) && typeof alarm === 'boolean') {
+                                    subText = rawVal === 'empty' ? 'Brukes ikke' : 'Beholder OK';
+                                }
+                                // Ett kort per middel: «Vaskemiddel» i stedet for «Mengde vaskemiddel»
+                                if (!capConfig.title && selectedCaps.has(doseAlarm)) {
+                                    capTitle = device?.capabilitiesObj?.[doseAlarm]?.title || capTitle;
                                 }
                             }
                             return (
@@ -377,6 +429,9 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                                 }}>
                                     <span style={{ fontSize: '0.72rem', color: 'var(--color-text-secondary)', marginBottom: '4px' }}>{capTitle}</span>
                                     <span style={{ fontSize: '1rem', fontWeight: 600, color: valueColor }}>{displayVal}</span>
+                                    {subText && (
+                                        <span style={{ fontSize: '0.72rem', color: valueColor || 'var(--color-text-secondary)', marginTop: '2px' }}>{subText}</span>
+                                    )}
                                 </div>
                             );
                         })}
