@@ -188,6 +188,22 @@ export function chargePlanOf(smart, now = new Date()) {
     return plan;
 }
 
+// Laderen lader NÅ på dagtid (typisk «Lad nå»): da er prognosen for natta («rekker ikke 05:00»)
+// misvisende – den forutsetter at ladingen først starter ved natt_start. Gir anslått ferdig-tid
+// ved effekten laderen leverer nå (prognosens behov_kwh / effekt), eller null når prognosen
+// fortsatt gjelder: overstyrt → alltid anslaget; automatikk (dagnivå 6 A) → bare når ladingen
+// blir ferdig før natta begynner.
+export function chargingNowEstimate(lm, powerW, now = new Date()) {
+    const smart = lm?.smart;
+    if (!smart?.forecast || !(powerW > 100) || !(smart.needKwh > 0)) return null;
+    const done = new Date(now.getTime() + (smart.needKwh / (powerW / 1000)) * HOUR);
+    if (!lm.overrideActive) {
+        const nightStart = clockAfter(smart.nightStart, now);
+        if (!nightStart || done > nightStart) return null;
+    }
+    return { done, needKwh: smart.needKwh };
+}
+
 export const clockText = (date) => (date ? date.toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' }) : '');
 
 // 95 → «1 t 35 min», 30 → «30 min», 120 → «2 t»

@@ -16,7 +16,7 @@ import {
     allChargers, buildVehicleList, chargerKey, chargerSummary, findChargingVehicle, findPageCharger, formatClock, vehicleKey, vehicleName, vehicleSummary,
     chargeFinish, kwhPerPctOf, haSocMatches, FINISH_LABEL,
 } from '../services/vehicle';
-import { findLoadManager, allOverrideSelects, chargePlanOf, planShortText, planVerdictText } from '../services/load-manager';
+import { findLoadManager, allOverrideSelects, chargePlanOf, chargingNowEstimate, planShortText, planVerdictText } from '../services/load-manager';
 import { formatPower } from '../services/climate';
 import '../styles/vehicle-page.css';
 
@@ -57,7 +57,9 @@ export default function VehiclePage({ page }) {
         rawChargingCar?.isCharging && rawChargingCar.lastReported ? charger?.capabilitiesObj?.['meter_power.current_session']?.entity_id : null,
         rawChargingCar?.lastReported || null
     );
-    const finish = rawChargingCar ? chargeFinish({
+    // Lader nå på dagtid (overstyrt, eller ferdig før natta): nattprognosen gjelder ikke
+    const nowEst = chargingNowEstimate(lm, ch?.charging ? ch.power : 0);
+    const finish = (rawChargingCar ? chargeFinish({
         car: rawChargingCar, charger: ch, smart: lm?.smart, haSoc: lm?.socEstimate,
         // kWh per %: Strømstyring sin verdi for bilen på laderen (attributt på estimat-sensoren)
         // foran sidens innstilling/standard – ett sted å vedlikeholde tallet (brukerønske 20/10)
@@ -65,7 +67,9 @@ export default function VehiclePage({ page }) {
             ? ((haSocMatches(lm?.socEstimate, rawChargingCar) && lm.socEstimate.kwhPerPct > 0) ? lm.socEstimate.kwhPerPct : kwhPerPctOf(chargingVehicle, settings))
             : null,
         energyAtReport,
-    }) : null;
+    }) : null)
+        // Bilen har ikke meldt at den lader ennå (Kona poller hvert 15. min) → Strømstyring sitt behov / effekt nå
+        || (rawChargingCar && nowEst ? { time: nowEst.done, source: 'estimate', remainingKwh: nowEst.needKwh } : null);
     // Ved eget anslag vises også framskrevet batteri-% («≈ 78 %»); bilens rapporterte verdi
     // beholdes som batteryReported og vises i utvidet visning.
     const estimatedSoc = finish?.socEstimate ?? null;
@@ -73,7 +77,7 @@ export default function VehiclePage({ page }) {
     // Legges på bilen når planen gjelder den; laderens utvidede visning viser den uansett.
     // Hører til Strømstyring og følger samme visningsvalg.
     const showPlan = settings.showLoadManager !== false;
-    const plan = chargePlanOf(lm?.smart);
+    const plan = nowEst ? null : chargePlanOf(lm?.smart);
     const carPlan = showPlan && plan && rawChargingCar && haSocMatches({ pct: 0, car: plan.car }, rawChargingCar) ? plan : null;
     const withPlan = carPlan ? { ...rawCars, [chargingKey]: { ...rawChargingCar, plan: carPlan } } : rawCars;
     const cars = finish

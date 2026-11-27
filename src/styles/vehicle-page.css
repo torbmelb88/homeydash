@@ -465,6 +465,17 @@
 .vp-plan-late { color: var(--plan-late); }
 .vp-plan-pill { color: var(--color-warning, #f59e0b); }
 
+/* Mobil: pillene (nowrap) klemte tittelen til en smal spalte som brøt over åtte linjer.
+   Tittelen får hele første rad, pillene bryter ned på neste, og sammendraget holdes til to linjer. */
+.climate-page--mobile.vehicle-page .light-page-header { flex-wrap: wrap; row-gap: 8px; }
+.climate-page--mobile.vehicle-page .light-page-title { flex: 1 1 calc(100% - 34px); }
+.climate-page--mobile.vehicle-page .light-page-title span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+
 /* Klimaraden på kortet */
 .vp-cl {
     display: flex;

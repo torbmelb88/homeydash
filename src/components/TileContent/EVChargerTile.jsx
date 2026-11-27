@@ -4,7 +4,7 @@ import { useHomey } from '../../context/HomeyContext';
 import useIsMobile from '../../hooks/useIsMobile';
 import { findChargingVehicle, vehicleSummary, allVehicles, formatClock, formatUntil, locationText } from '../../services/vehicle';
 import { meterReadings } from '../../services/climate';
-import { findLoadManager, OVERRIDE_UNLESS_CRITICAL, OVERRIDE_LABEL, loadManagerRowText, chargePlanOf, clockText, durationText } from '../../services/load-manager';
+import { findLoadManager, OVERRIDE_UNLESS_CRITICAL, OVERRIDE_LABEL, loadManagerRowText, chargePlanOf, chargingNowEstimate, clockText, durationText } from '../../services/load-manager';
 import DeviceImage from '../DeviceImage';
 
 // Zaptec mode values → norsk statustekst + stil
@@ -234,10 +234,13 @@ const EVChargerTile = ({ tile, device, expanded }) => {
     // Bilens egen status (brukes i kortet); laderens status er hovedstatus
     const carStateText = car?.stateInfo?.text || (car?.cableConnected ? 'Tilkoblet' : '');
     // Dagtid: Strømstyring sin prognose for natta går foran bilens anslag (som gjelder dagnivået)
-    const nightPlan = car ? chargePlanOf(lm?.smart) : null;
+    // – unntatt når laderen lader nå (overstyrt / ferdig før natta): da gjelder anslaget ved effekten nå
+    const nowEst = car ? chargingNowEstimate(lm, isCharging ? power : 0) : null;
+    const nightPlan = car && !nowEst ? chargePlanOf(lm?.smart) : null;
     const forecastPlan = nightPlan?.kind === 'forecast' ? nightPlan : null;
-    const carFinishText = forecastPlan ? '' : car?.timeToFull && car.isCharging ? formatClock(car.timeToFull) : '';
-    const carUntilText = forecastPlan ? '' : car?.timeToFull && car.isCharging ? formatUntil(car.timeToFull) : '';
+    const carFinish = forecastPlan ? null : car?.timeToFull && car.isCharging ? car.timeToFull : nowEst?.done || null;
+    const carFinishText = carFinish ? formatClock(carFinish) : '';
+    const carUntilText = carFinish ? formatUntil(carFinish) : '';
 
     // ── EXPANDED VIEW ─────────────────────────────────────────────────────────
     if (expanded) {
