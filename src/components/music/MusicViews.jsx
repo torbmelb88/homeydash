@@ -589,7 +589,11 @@ export function DetailView({ item, ui }) {
 
   const tracks = useMaData(type !== 'artist' ? `${key}:tracks` : null, () =>
     (type === 'album' ? maAPI.getAlbumTracks(item.item_id, item.provider) : maAPI.getPlaylistTracks(item.item_id, item.provider)), on);
-  const artistTracks = useMaData(type === 'artist' && fullReady ? `${key}:tracks:${mapKey}` : null, async () => {
+  const artistTracks = useMaData(type === 'artist' && fullReady ? `${key}:top:${mapKey}` : null, async () => {
+    // MAs toppspor-liste (allerede rangert; Spotify har ingen «alle spor»-liste, så
+    // artist_tracks er tom der). Tom liste (kun lokale filer) → sporene vi har, mest populære først.
+    const top = await maAPI.getArtistTopTracks(item.item_id, item.provider).catch(() => []);
+    if (top?.length) return mergeUnique([top]).slice(0, 20);
     const all = await withExternal((id, prov) => maAPI.getArtistTracks(id, prov));
     // Mest populære først (Spotify-popularitet når den finnes), maks 20
     return [...all].sort((a, b) => (b.metadata?.popularity ?? 0) - (a.metadata?.popularity ?? 0)).slice(0, 20);

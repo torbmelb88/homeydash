@@ -849,6 +849,8 @@ export class MusicAssistantClient {
   }
   getAlbumTracks(itemId, provider)     { return this._read('music/albums/album_tracks',       { item_id: itemId, provider_instance_id_or_domain: provider }, this.timing.SLOW_TIMEOUT_MS); }
   getArtistAlbums(itemId, provider)    { return this._read('music/artists/artist_albums',     { item_id: itemId, provider_instance_id_or_domain: provider }, this.timing.SLOW_TIMEOUT_MS); }
+  // Toppspor: for en bibliotek-artist slår MA selv sammen alle kildene (Spotify m.fl.)
+  getArtistTopTracks(itemId, provider) { return this._read('music/artists/top_tracks',        { item_id: itemId, provider_instance_id_or_domain: provider }, this.timing.SLOW_TIMEOUT_MS); }
   getArtistTracks(itemId, provider)    { return this._read('music/artists/artist_tracks',     { item_id: itemId, provider_instance_id_or_domain: provider }, this.timing.SLOW_TIMEOUT_MS); }
   getPlaylistTracks(itemId, provider)  { return this._read('music/playlists/playlist_tracks', { item_id: itemId, provider_instance_id_or_domain: provider }, this.timing.SLOW_TIMEOUT_MS); }
   getItemByUri(uri)                    { return this._read('music/item_by_uri', { uri }, this.timing.SLOW_TIMEOUT_MS); }
