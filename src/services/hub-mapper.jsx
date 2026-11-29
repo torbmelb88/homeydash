@@ -1012,6 +1012,8 @@ export const applyEntityUpdateToDevice = (device, entityState) => {
                     const known = value && value !== 'unknown' && value !== 'unavailable';
                     addCap(capId, known ? value : null, null, 'string');
                     updatedDevice.capabilitiesObj[capId].title = isDetergent ? 'Mengde vaskemiddel' : 'Mengde tøymykner';
+                    // Valgene flisen kan sette (select.select_option via capObj.entity_id)
+                    if (Array.isArray(attr.options)) updatedDevice.capabilitiesObj[capId].options = attr.options;
                     return updatedDevice;
                 }
                 if (lowerId.includes('status') || lowerId.includes('state')) addCap('operational_state', value, null, 'string');

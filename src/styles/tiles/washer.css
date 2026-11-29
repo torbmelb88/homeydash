@@ -139,6 +139,102 @@
     background: var(--color-text-primary);
 }
 
+/* Kan endres (maskinen står stille): knapp med svak bakgrunn og større treffflate */
+button.wm-dose {
+    appearance: none;
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+    padding: 7px 7px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.1);
+    -webkit-tap-highlight-color: transparent;
+}
+
+button.wm-dose:active {
+    background: rgba(255, 255, 255, 0.22);
+}
+
+.wm-doses:has(button.wm-dose) {
+    gap: 6px;
+}
+
+/* Større figur i nivåvelgeren */
+.wm-dose.is-large { gap: 4px; }
+.wm-dose.is-large .wm-dose-bars { gap: 3px; }
+.wm-dose.is-large .wm-dose-bars span { width: 4px; }
+.wm-dose.is-large .wm-dose-bars span:nth-child(1) { height: 7px; }
+.wm-dose.is-large .wm-dose-bars span:nth-child(2) { height: 12px; }
+.wm-dose.is-large .wm-dose-bars span:nth-child(3) { height: 17px; }
+
+/* ── Nivåvelger ────────────────────────────────────────────── */
+.wm-dose-picker-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(3px);
+}
+
+.wm-dose-picker {
+    width: 100%;
+    max-width: 340px;
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--color-surface, #1f2937);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    text-align: center;
+}
+
+.wm-dose-picker-title {
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.wm-dose-picker-sub {
+    font-size: 0.75rem;
+    color: var(--color-text-secondary);
+    margin-bottom: 12px;
+}
+
+.wm-dose-picker-options {
+    display: flex;
+    gap: 8px;
+}
+
+.wm-dose-option {
+    appearance: none;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 4px 10px;
+    border-radius: 10px;
+    border: 2px solid transparent;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-size: 0.8rem;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.wm-dose-option:active {
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.wm-dose-option.is-selected {
+    border-color: var(--color-accent, #f59e0b);
+    background: rgba(255, 255, 255, 0.12);
+}
+
 /* Doseres ikke: dempet og krysset ut */
 .wm-dose.is-off {
     color: var(--color-text-tertiary, rgba(255, 255, 255, 0.4));

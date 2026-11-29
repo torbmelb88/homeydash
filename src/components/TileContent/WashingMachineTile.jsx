@@ -56,19 +56,60 @@ const TankGauge = ({ empty, color, Icon, name }) => {
 };
 
 // Dosering for valgt program: ikon + tre barer (lav/middels/høy), krysset ut når det ikke doseres.
-const DoseIndicator = ({ Icon, name, value, size }) => {
+// Med onClick (maskinen står stille) er den en knapp som åpner nivåvelgeren.
+const DoseIndicator = ({ Icon, name, value, size, onClick, large }) => {
     const level = DOSE_LEVEL[value];
     if (level === undefined) return null;
     const text = level === 0 ? 'doseres ikke' : `${DOSE_LABELS[value].toLowerCase()} dosering`;
-    return (
-        <div className={`wm-dose${level === 0 ? ' is-off' : ''}`} title={`${name}: ${text}`} aria-label={`${name}: ${text}`}>
+    const cls = `wm-dose${level === 0 ? ' is-off' : ''}${large ? ' is-large' : ''}`;
+    const figure = (
+        <>
             <Icon size={size} />
             <div className="wm-dose-bars">
                 {[1, 2, 3].map(n => <span key={n} className={n <= level ? 'is-on' : ''} />)}
             </div>
-        </div>
+        </>
+    );
+    if (!onClick) {
+        return <div className={cls} title={`${name}: ${text}`} aria-label={`${name}: ${text}`}>{figure}</div>;
+    }
+    return (
+        <button
+            type="button"
+            className={`${cls} is-editable`}
+            title={`${name}: ${text} – trykk for å endre`}
+            aria-label={`${name}: ${text} – trykk for å endre`}
+            onClick={(e) => { e.stopPropagation(); onClick(); }}
+        >
+            {figure}
+        </button>
     );
 };
+
+// Nivåvelger som legger seg over flisen: ett valg per nivå, tegnet som ikon + barer.
+const DosePicker = ({ Icon, name, value, options, onSelect, onClose }) => (
+    <div className="wm-dose-picker-layer" onClick={(e) => { e.stopPropagation(); onClose(); }}>
+        <div className="wm-dose-picker" role="dialog" aria-label={`${name}: velg dosering`} onClick={(e) => e.stopPropagation()}>
+            <div className="wm-dose-picker-title">{name}</div>
+            <div className="wm-dose-picker-sub">Dosering per vask</div>
+            <div className="wm-dose-picker-options">
+                {options.map(opt => (
+                    <button
+                        key={opt}
+                        type="button"
+                        className={`wm-dose-option${opt === value ? ' is-selected' : ''}`}
+                        onClick={() => onSelect(opt)}
+                    >
+                        <DoseIndicator Icon={Icon} name={name} value={opt} size={22} large />
+                        <span>{DOSE_LABELS[opt]}</span>
+                    </button>
+                ))}
+            </div>
+        </div>
+    </div>
+);
+
+const DOSE_HOLD_MS = 15000;
 
 
 // Norske navn for HA-integrasjonens rå verdier (Homey leverer egne titler via options).
@@ -229,6 +270,29 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
     const doseCaps = expandedCaps.filter(c => DOSES[c.id] && getCapValue(c.id) != null);
     const tankCaps = expandedCaps.filter(c => TANKS[c.id] && typeof getCapValue(c.id) === 'boolean');
     const panelCaps = expandedCaps.filter(c => !DOSES[c.id]);
+
+    // Dosering kan endres når maskinen står stille: trykk på ikonet → nivåvelger.
+    // Valget vises straks og holdes til HA har rukket å bekrefte (faller tilbake etter 15 s).
+    const [dosePicker, setDosePicker] = React.useState(null);
+    const [pendingDose, setPendingDose] = React.useState({});
+    const doseTimers = React.useRef({});
+    React.useEffect(() => () => Object.values(doseTimers.current).forEach(clearTimeout), []);
+    const doseValue = (capId) => pendingDose[capId] ?? getCapValue(capId);
+    const doseOptions = (capId) => {
+        const opts = device?.capabilitiesObj?.[capId]?.options;
+        const known = Object.keys(DOSE_LEVEL);
+        return Array.isArray(opts) && opts.length ? known.filter(o => opts.includes(o)) : known;
+    };
+    const chooseDose = (capId, value) => {
+        setDosePicker(null);
+        if (value === doseValue(capId)) return;
+        setPendingDose(p => ({ ...p, [capId]: value }));
+        api.setCapability(device.id, capId, value);
+        clearTimeout(doseTimers.current[capId]);
+        doseTimers.current[capId] = setTimeout(() => {
+            setPendingDose(p => { const next = { ...p }; delete next[capId]; return next; });
+        }, DOSE_HOLD_MS);
+    };
 
     // Lange statusord («Sentrifugerer») krympes så de får plass i trommelen
     const longestWord = String(opState || '').split(/\s+/).reduce((m, w) => Math.max(m, w.length), 0);
@@ -449,8 +513,9 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                                         key={c.id}
                                         Icon={DOSES[c.id].Icon}
                                         name={c.title || DOSES[c.id].name}
-                                        value={getCapValue(c.id)}
+                                        value={doseValue(c.id)}
                                         size={isMobile ? 15 : 17}
+                                        onClick={isActive ? undefined : () => setDosePicker(c.id)}
                                     />
                                 ))}
                             </div>
@@ -514,6 +579,17 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                     </div>
                 )}
             </div>
+
+            {expanded && dosePicker && !isActive && DOSES[dosePicker] && (
+                <DosePicker
+                    Icon={DOSES[dosePicker].Icon}
+                    name={DOSES[dosePicker].name}
+                    value={doseValue(dosePicker)}
+                    options={doseOptions(dosePicker)}
+                    onSelect={(v) => chooseDose(dosePicker, v)}
+                    onClose={() => setDosePicker(null)}
+                />
+            )}
         </div>
     );
 };
