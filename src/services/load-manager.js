@@ -288,6 +288,48 @@ export function socEstimateOf(dev) {
     };
 }
 
+// Smartvarme (varmtvannsbereder, nov 2026): på natt-tariff velger integrasjonen det laveste
+// effekttrinnet som får tanken opp til målet før klar-tiden. Regnestykket ligger som
+// smartvarme_*-attributter på sensor.global_load_manager_<navn>_state: status («beregnet» |
+// «varm — venter på lavt nivå» | «etter ferdig-tid — fullt nivå i bufferen» | «helg/helligdag på
+// dagtid — fullt nivå» | «mangler temperatur — fullt nivå» | «ikke natt»), nivaa (valgt trinn,
+// «1250w»), temperatur, maal, ferdig_tid (fristen, HH:MM), maalt_effekt_w ({trinn: W}, lært), og
+// bare ved «beregnet»: gjenstaar_grader, timer_til_frist, timer_til_ferdig (på valgt trinn),
+// estimert_ferdig (HH:MM) og rekker_fristen. «ikke natt» har bare status. Regnes på nytt hvert
+// 5. min, mens sensorens last_updated flytter seg oftere (minstenivaa_verdi følger temperaturen) –
+// tidspunkt hentes derfor fra klokkeslettene i attributtene, ikke fra updatedAt + varighet.
+// Visningslogikken ligger i services/smart-heat.js.
+export function smartHeatOf(dev) {
+    const a = dev?.attributes;
+    if (!a || a.smartvarme_status == null) return null;
+    const num = (v) => (v == null || v === '' || isNaN(Number(v)) ? null : Number(v));
+    const status = String(a.smartvarme_status);
+    const kind = status.startsWith('beregnet') ? 'plan'
+        : status.startsWith('varm') ? 'warm'
+        : status.startsWith('etter ferdig-tid') ? 'buffer'
+        : status.startsWith('helg') ? 'freeDay'
+        : status.startsWith('mangler temperatur') ? 'noTemp'
+        : status === 'ikke natt' ? 'idle'
+        : 'other';
+    return {
+        status,
+        kind,
+        level: a.smartvarme_nivaa || null,
+        temp: num(a.smartvarme_temperatur),
+        target: num(a.smartvarme_maal),
+        readyClock: a.smartvarme_ferdig_tid || null,
+        measured: a.smartvarme_maalt_effekt_w && typeof a.smartvarme_maalt_effekt_w === 'object' ? a.smartvarme_maalt_effekt_w : {},
+        need: num(a.smartvarme_gjenstaar_grader),
+        deadlineHours: num(a.smartvarme_timer_til_frist),
+        hours: num(a.smartvarme_timer_til_ferdig),
+        estimatedClock: a.smartvarme_estimert_ferdig || null,
+        makesDeadline: a.smartvarme_rekker_fristen == null ? null : a.smartvarme_rekker_fristen === true,
+        // Minstenivå-vakta: fyller på dagtid når tanken er kald (da er status «ikke natt»)
+        guardActive: a.minstenivaa_aktiv === true,
+        guardStop: num(a.minstenivaa_stopp_over),
+    };
+}
+
 const isLmState = (id) => /^sensor\.global_load_manager_.+_state$/.test(id);
 const isLmOverride = (id) => /^select\.global_load_manager_.+_override$/.test(id);
 
@@ -349,5 +391,6 @@ export function findLoadManager(devices, charger, settings = {}) {
         critical: modeDev?.state === 'kritisk',
         smart: smartChargingOf(stateDev ? devices.find(d => d.id === stateDev.id.replace(/_state$/, '_smart_charging')) : null),
         socEstimate: socEstimateOf(stateDev ? devices.find(d => d.id === stateDev.id.replace(/_state$/, '_estimated_battery')) : null),
+        heat: smartHeatOf(stateDev),
     };
 }

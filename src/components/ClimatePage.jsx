@@ -9,8 +9,9 @@ import ClimateCard from './climate/ClimateCard';
 import ClimateDetail from './climate/ClimateDetail';
 import useClimateControl from '../hooks/useClimateControl';
 import {
-    buildClimateSections, climateStatus, defaultNameOf, findPowerDevice, formatPower, formatTemp, isPowerCandidate, keyOf, powerCapOf,
+    buildClimateSections, climateStatus, defaultNameOf, findPowerDevice, formatPower, formatTemp, isPowerCandidate, isWaterHeater, keyOf, powerCapOf,
 } from '../services/climate';
+import { findLoadManager } from '../services/load-manager';
 import { haId, OUTDOOR_SHADE_TEMPERATURE } from '../services/ha-entities';
 import '../styles/climate-page.css';
 
@@ -50,6 +51,12 @@ export default function ClimatePage({ page }) {
         [all, devices, settings]
     );
 
+    // Strømstyring per bereder (smartvarme): deviceId → findLoadManager-resultat
+    const loadManagers = useMemo(
+        () => Object.fromEntries(all.filter(isWaterHeater).map(d => [d.id, findLoadManager(devices, d)])),
+        [all, devices]
+    );
+
     const openDevice = openKey ? all.find(d => keyOf(d) === openKey) : null;
     // Utvidet visning portaleres til <body> på små skjermer — lukk den når siden ikke vises
     useEffect(() => {
@@ -69,7 +76,7 @@ export default function ClimatePage({ page }) {
     const outdoor = settings.showOutdoor !== false ? outdoorTempOf(devices, all) : null;
 
     const detail = openDevice && (
-        <ClimateDetail device={openDevice} devices={devices} meter={meters[openDevice.id]} name={nameOf(openDevice)} ctl={ctl} settings={settings} onClose={() => setOpenKey(null)} />
+        <ClimateDetail device={openDevice} devices={devices} meter={meters[openDevice.id]} lm={loadManagers[openDevice.id]} name={nameOf(openDevice)} ctl={ctl} settings={settings} onClose={() => setOpenKey(null)} />
     );
 
     return (
@@ -113,6 +120,7 @@ export default function ClimatePage({ page }) {
                                             key={d.id}
                                             device={d}
                                             meter={meters[d.id]}
+                                            lm={loadManagers[d.id]}
                                             name={nameOf(d)}
                                             ctl={ctl}
                                             settings={settings}
@@ -291,15 +299,25 @@ function ClimatePageSettingsModal({ settings, devices, onClose, onSave }) {
                         </>
                     )}
                     {tab === 'display' && (
-                        <ShowOptionsGroup
-                            title="Øverst på siden"
-                            options={[
-                                { key: 'showOutdoor', label: 'Vis utetemperatur', def: true },
-                                { key: 'showPower', label: 'Vis samlet effekt (nettbrett)', def: true },
-                            ]}
-                            values={local}
-                            onChange={(key, checked) => handleChange({ [key]: checked })}
-                        />
+                        <>
+                            <ShowOptionsGroup
+                                title="Øverst på siden"
+                                options={[
+                                    { key: 'showOutdoor', label: 'Vis utetemperatur', def: true },
+                                    { key: 'showPower', label: 'Vis samlet effekt (nettbrett)', def: true },
+                                ]}
+                                values={local}
+                                onChange={(key, checked) => handleChange({ [key]: checked })}
+                            />
+                            <ShowOptionsGroup
+                                title="Bereder"
+                                options={[
+                                    { key: 'showSmartHeat', label: 'Vis smartvarme (Strømstyring sin plan for natta)', def: true },
+                                ]}
+                                values={local}
+                                onChange={(key, checked) => handleChange({ [key]: checked })}
+                            />
+                        </>
                     )}
                 </div>
 

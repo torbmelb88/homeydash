@@ -1,8 +1,9 @@
 import React from 'react';
-import { Flame, Droplet, Power, Waves, WifiOff, ChevronRight } from 'lucide-react';
+import { Flame, Droplet, Power, Waves, WifiOff, ChevronRight, AlertTriangle } from 'lucide-react';
 import TempStepper from '../TempStepper';
 import { modeIcon } from './climateIcons';
 import { climateStatus, formatPower, formatTemp, keyOf, kindOf, limitsOf, powerCapOf } from '../../services/climate';
+import { heatCardText, smartHeatView } from '../../services/smart-heat';
 import DeviceImage from '../DeviceImage';
 
 // Statusmerke: fylt + glød = jobber nå, ring = på men i ro, grått = av
@@ -28,7 +29,7 @@ export function ClimateBadge({ device, status, mode, large = false, imageChoice 
 
 // Ett kort på klimasiden. Venstre del (merke + navn) åpner utvidet visning; høyre del er
 // −/+ (termostater), «Slå på» (av) eller fyllingsgrad + Boost (bereder).
-export default function ClimateCard({ device, meter, name, ctl, settings, selected, onOpen }) {
+export default function ClimateCard({ device, meter, lm, name, ctl, settings, selected, onOpen }) {
     const kind = kindOf(device);
     const mode = ctl.capOf(device, 'thermostat_mode');
     const target = ctl.targetOf(device);
@@ -38,8 +39,22 @@ export default function ClimateCard({ device, meter, name, ctl, settings, select
     const current = caps.measure_temperature?.value;
     const power = powerCapOf(device, meter)?.value;
 
+    // Bereder med smartvarme-plan: «56,2° · ≈ 03:01» (mobil) / «56,2° → 70° · klar ≈ 03:01» (bred)
+    const heatText = kind === 'wh' && settings.showSmartHeat !== false ? heatCardText(smartHeatView(device, lm)) : null;
+
     let sub;
     if (status.na) sub = 'Utilgjengelig';
+    else if (heatText) sub = (
+        <>
+            {formatTemp(current)}°
+            {heatText.target && <span className="climate-card-plan-long"> → {heatText.target}</span>}
+            {' · '}
+            <span className={`climate-card-plan is-${heatText.tone}`}>
+                <span className="climate-card-plan-short">{heatText.late && <AlertTriangle size={12} />}{heatText.short}</span>
+                <span className="climate-card-plan-long">{heatText.long}</span>
+            </span>
+        </>
+    );
     else if (kind === 'wh') sub = <>{formatTemp(current)}°<span className="climate-card-status"> · {status.active && power > 10 ? `Varmer ${formatPower(power)}` : status.label}</span></>;
     else sub = <>{current != null ? `Nå ${formatTemp(current)}°` : ''}<span className="climate-card-status"> · {status.label}</span></>;
 

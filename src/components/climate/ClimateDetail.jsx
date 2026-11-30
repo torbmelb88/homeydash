@@ -3,7 +3,9 @@ import { X, Flame, MonitorOff, Check } from 'lucide-react';
 import TempStepper from '../TempStepper';
 import MiniPowerGraph from '../TileContent/MiniPowerGraph';
 import { ClimateBadge } from './ClimateCard';
+import SmartHeat from './SmartHeat';
 import { modeIcon } from './climateIcons';
+import { smartHeatView } from '../../services/smart-heat';
 import {
     CLIMATE_KINDS, MODE_LABELS, climateStatus, formatPower, formatTemp, keyOf, kindOf, limitsOf, meterReadings, modesOf, optionLabel, optionsOf, powerCapOf,
 } from '../../services/climate';
@@ -49,7 +51,7 @@ function OptionChips({ device, capId, ctl }) {
 }
 
 // Utvidet visning for én enhet på klimasiden. Innholdet bygges av det enheten faktisk har.
-export default function ClimateDetail({ device, devices, meter, name, ctl, settings, onClose }) {
+export default function ClimateDetail({ device, devices, meter, lm, name, ctl, settings, onClose }) {
     const kind = kindOf(device);
     const caps = device.capabilitiesObj || {};
     const mode = ctl.capOf(device, 'thermostat_mode');
@@ -105,6 +107,8 @@ export default function ClimateDetail({ device, devices, meter, name, ctl, setti
         const fill = caps.fill_level?.value;
         const boost = !!ctl.capOf(device, 'boost');
         const elements = [caps.element_1_active?.value, caps.element_2_active?.value].filter(v => v !== undefined);
+        // Strømstyring sin smartvarme: hvilket trinn den har valgt for natta, og regnestykket bak
+        const heatView = settings.showSmartHeat !== false ? smartHeatView(device, lm) : null;
         return (
             <>
                 {header}
@@ -120,6 +124,8 @@ export default function ClimateDetail({ device, devices, meter, name, ctl, setti
                             {status.label}{status.active && power > 10 ? ` · ${formatPower(power)}` : ''}
                         </span>
                     </div>
+
+                    <SmartHeat view={heatView} lm={lm} />
 
                     {device.capabilities?.includes('boost') && (
                         <Group label="Boost">

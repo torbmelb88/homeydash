@@ -812,3 +812,242 @@
 
 .climate-tank b { left: 12px; }
 .climate-tank span { right: 12px; font-size: 0.85rem; }
+
+/* ── Smartvarme (SmartHeat.jsx): Strømstyring sin plan for berederen ── */
+.climate-sh {
+    --sh-ok: #34d399;
+    --sh-tight: var(--color-warning, #f59e0b);
+    --sh-late: #f87171;
+}
+
+.climate-sh-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.climate-sh-verdict {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+}
+
+.climate-sh-verdict.is-ok { color: var(--sh-ok); background: color-mix(in srgb, var(--sh-ok) 15%, transparent); }
+.climate-sh-verdict.is-tight { color: var(--sh-tight); background: color-mix(in srgb, var(--sh-tight) 16%, transparent); }
+.climate-sh-verdict.is-late { color: var(--sh-late); background: color-mix(in srgb, var(--sh-late) 16%, transparent); }
+
+/* Én rad per effekttrinn på felles tidsakse (nå → fristen) */
+.climate-sh-rows {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+    padding: 2px 0;
+}
+
+.climate-sh-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.climate-sh-row-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 1.2rem;
+}
+
+.climate-sh-step {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.85rem;
+    color: var(--color-text-secondary);
+}
+
+.climate-sh-step em {
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 0.69rem;
+    font-style: normal;
+    font-weight: 600;
+}
+
+.climate-sh-step em.is-chosen { color: var(--climate-heat); background: rgba(251, 146, 60, 0.16); }
+.climate-sh-step em.is-actual { color: var(--sh-tight); background: color-mix(in srgb, var(--sh-tight) 16%, transparent); }
+
+.climate-sh-time {
+    font-size: 0.78rem;
+    color: var(--color-text-tertiary);
+    white-space: nowrap;
+}
+
+.climate-sh-row.is-chosen .climate-sh-step,
+.climate-sh-row.is-chosen .climate-sh-time {
+    font-weight: 700;
+    color: var(--color-text-primary);
+}
+
+.climate-sh-row.is-late .climate-sh-time { color: var(--sh-late); }
+
+.climate-sh-track {
+    position: relative;
+    height: 12px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.climate-sh-track i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+}
+
+.climate-sh-track i.is-bar {
+    left: 0;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.22);
+    transition: width 0.5s ease-out;
+}
+
+.climate-sh-row.is-chosen .climate-sh-track i.is-bar { background: var(--climate-heat); }
+
+/* For sakte: søyla løper ut av aksen */
+.climate-sh-row.is-slow .climate-sh-track i.is-bar {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.2) 65%, rgba(255, 255, 255, 0.03) 100%);
+}
+
+.climate-sh-track i.is-margin {
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--sh-ok) 42%, transparent) 0 4px, transparent 4px 8px);
+}
+
+.climate-sh-track i.is-margin.is-tight {
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--sh-tight) 50%, transparent) 0 4px, transparent 4px 8px);
+}
+
+.climate-sh-track i.is-over {
+    border-radius: 0 6px 6px 0;
+    background: var(--color-error, #ef4444);
+}
+
+/* Fristen */
+.climate-sh-track b {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: rgba(248, 250, 252, 0.45);
+}
+
+.climate-sh-row.is-chosen .climate-sh-track b { background: var(--color-text-primary); }
+.climate-sh-row.is-late .climate-sh-track b { background: var(--sh-late); }
+
+.climate-sh-axis {
+    position: relative;
+    height: 1.1rem;
+    font-size: 0.74rem;
+    color: var(--color-text-tertiary);
+}
+
+.climate-sh-axis span {
+    position: absolute;
+    top: 0;
+    white-space: nowrap;
+}
+
+.climate-sh-axis span.is-deadline {
+    transform: translateX(-100%);
+    font-weight: 600;
+    color: var(--color-text-secondary);
+}
+
+.climate-sh-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-size: 0.86rem;
+    line-height: 1.4;
+}
+
+.climate-sh-banner svg { flex-shrink: 0; margin-top: 1px; }
+.climate-sh-banner.is-late { background: color-mix(in srgb, var(--color-error, #ef4444) 14%, transparent); }
+.climate-sh-banner.is-late svg { color: var(--sh-late); }
+.climate-sh-banner.is-tight { background: color-mix(in srgb, var(--sh-tight) 14%, transparent); }
+.climate-sh-banner.is-tight svg { color: var(--sh-tight); }
+
+.climate-sh-tight { color: var(--sh-tight); }
+.climate-sh-late { color: var(--sh-late); }
+
+/* Statuslinje når smartvarmen ikke regner (varm, buffertimen, fridag, overstyrt, dag-tariff) */
+.climate-sh-status {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.climate-sh-status > div {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.climate-sh-status strong { font-size: 0.95rem; line-height: 1.3; }
+.climate-sh-status span { font-size: 0.86rem; line-height: 1.4; color: var(--color-text-secondary); }
+
+.climate-sh-badge {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    color: var(--color-text-secondary);
+    background: var(--color-surface-raised);
+}
+
+.climate-sh-badge.is-ok { color: var(--sh-ok); background: color-mix(in srgb, var(--sh-ok) 15%, transparent); }
+.climate-sh-badge.is-warn { color: var(--sh-tight); background: color-mix(in srgb, var(--sh-tight) 15%, transparent); }
+.climate-sh-badge.is-info { color: var(--climate-cool); background: rgba(56, 189, 248, 0.15); }
+
+.climate-sh-level {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.climate-sh-bars {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 15px;
+}
+
+.climate-sh-bars i {
+    width: 4px;
+    border-radius: 1px;
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.climate-sh-bars i.is-lit { background: var(--climate-heat); }
+
+/* Bereder-kortet: anslått ferdig-tid i underteksten */
+.climate-card-plan { color: var(--color-text-primary); font-weight: 500; }
+.climate-card-plan.is-tight { color: var(--color-warning, #f59e0b); }
+.climate-card-plan.is-late { color: #f87171; }
+.climate-card-plan-short { display: none; }
+.climate-page--mobile .climate-card-plan-short { display: inline-flex; align-items: center; gap: 3px; vertical-align: bottom; }
+.climate-page--mobile .climate-card-plan-long { display: none; }
