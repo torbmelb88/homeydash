@@ -1132,3 +1132,73 @@
     outline: 2px solid var(--color-accent-primary);
     outline-offset: 2px;
 }
+
+/* ── Nødpåfylling (HeatGuard i SmartHeat.jsx): temperaturlinje med terskel og stoppunkt ── */
+.climate-sh-verdict.is-off { color: var(--color-text-secondary); background: var(--color-surface-raised); }
+
+.climate-hg.is-off .climate-hg-line { opacity: 0.55; }
+
+.climate-hg-line { padding: 2px 0; }
+
+.climate-hg-above,
+.climate-hg-below {
+    position: relative;
+    height: 1.2rem;
+    font-size: 0.74rem;
+    color: var(--color-text-tertiary);
+}
+
+.climate-hg-above span,
+.climate-hg-below span {
+    position: absolute;
+    white-space: nowrap;
+    line-height: 1.2rem;
+    transform: translateX(-50%);
+}
+
+.climate-hg-above span {
+    bottom: 0;
+    font-weight: 600;
+    color: var(--color-text-primary);
+}
+
+.climate-hg-above span[data-align="left"] { transform: none; }
+.climate-hg-above span[data-align="right"] { transform: translateX(-100%); }
+
+.climate-hg-below span { top: 0; }
+.climate-hg-below span.is-end { left: auto; right: 0; transform: none; }
+
+.climate-hg-track {
+    position: relative;
+    height: 12px;
+    margin: 4px 0;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.climate-hg-track i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+}
+
+/* Under terskelen: her slår nødpåfyllingen inn */
+.climate-hg-track i.is-danger {
+    left: 0;
+    border-radius: 6px 0 0 6px;
+    background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--sh-late) 55%, transparent) 0 4px, transparent 4px 8px);
+}
+
+/* Strekningen en fylling dekker (terskel → stopp) */
+.climate-hg-track i.is-fill { background: color-mix(in srgb, var(--sh-tight) 22%, transparent); }
+.climate-hg-track i.is-progress { background: var(--climate-heat); transition: width 0.5s ease-out; }
+
+.climate-hg-track b {
+    position: absolute;
+    margin-left: -1px;
+    width: 2px;
+    border-radius: 1px;
+}
+
+.climate-hg-track b.is-tick { top: 0; bottom: 0; background: rgba(248, 250, 252, 0.4); }
+.climate-hg-track b.is-now { top: -4px; bottom: -4px; background: var(--color-text-primary); }

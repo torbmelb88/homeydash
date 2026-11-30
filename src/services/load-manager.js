@@ -365,9 +365,30 @@ export function smartHeatOf(dev) {
         hours: num(a.smartvarme_timer_til_ferdig),
         estimatedClock: a.smartvarme_estimert_ferdig || null,
         makesDeadline: a.smartvarme_rekker_fristen == null ? null : a.smartvarme_rekker_fristen === true,
-        // Minstenivå-vakta: fyller på dagtid når tanken er kald (da er status «ikke natt»)
-        guardActive: a.minstenivaa_aktiv === true,
-        guardStop: num(a.minstenivaa_stopp_over),
+        guard: heatGuardOf(a),
+    };
+}
+
+// Nødpåfylling («minstenivå»-vakta i integrasjonen, minstenivaa_*-attributter på samme sensor):
+// på DAG-tariff og bare med overstyring = auto. Leser sensoren under `start_under` to ganger på
+// rad, settes enheten på nattnivået (`nivaa`) til sensoren er over `stopp_over` (eller til
+// tariffskiftet). `klar` = armert: etter en fylling må sensoren over start + 2° før den kan slå
+// inn igjen. `tilfoert_kwh` finnes bare mens fyllingen pågår; `fyllinger_i_dag`/`kwh_i_dag` telles
+// opp først når en fylling er FERDIG. Ingen starttid og intet anslag for når den er ferdig.
+// null når vakta ikke er satt opp for enheten.
+function heatGuardOf(a) {
+    if (a.minstenivaa_aktiv == null && a.minstenivaa_start_under == null) return null;
+    const num = (v) => (v == null || v === '' || isNaN(Number(v)) ? null : Number(v));
+    return {
+        active: a.minstenivaa_aktiv === true,
+        armed: a.minstenivaa_klar !== false,
+        value: num(a.minstenivaa_verdi),
+        start: num(a.minstenivaa_start_under),
+        stop: num(a.minstenivaa_stopp_over),
+        level: a.minstenivaa_nivaa || null,
+        addedKwh: num(a.minstenivaa_tilfoert_kwh),
+        fillsToday: num(a.minstenivaa_fyllinger_i_dag) ?? 0,
+        kwhToday: num(a.minstenivaa_kwh_i_dag) ?? 0,
     };
 }
 

@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Check, AlertTriangle, Clock, Sun, Moon, Pause, Zap } from 'lucide-react';
+import { Check, AlertTriangle, Clock, Sun, Moon, Pause, Zap, Flame } from 'lucide-react';
 import { useHomey } from '../../context/HomeyContext';
 import useLoadManagerAction from '../../hooks/useLoadManagerAction';
 import OverrideChooser from '../OverrideChooser';
 import { durationText } from '../../services/load-manager';
 import { fullLevelOf, heatTempText, heatVerdictText, levelText, smartHeatView } from '../../services/smart-heat';
 
-const STATUS_ICON = { warm: Check, buffer: Clock, freeDay: Sun, noTemp: AlertTriangle, guard: AlertTriangle, override: Pause, idle: Moon, other: Clock };
+const STATUS_ICON = { warm: Check, buffer: Clock, freeDay: Sun, noTemp: AlertTriangle, override: Pause, idle: Moon, other: Clock };
 
 // Effekttrinnet som stigende barer (ingen tent = av)
 const LevelBars = ({ lit, count }) => (
@@ -14,6 +14,72 @@ const LevelBars = ({ lit, count }) => (
         {Array.from({ length: count }, (_, i) => <i key={i} className={i < lit ? 'is-lit' : ''} style={{ height: `${Math.round(6 + (9 * i) / Math.max(1, count - 1))}px` }} />)}
     </span>
 );
+
+const GUARD_PILL = {
+    active: { text: 'Fyller nå', tone: 'tight', Icon: Flame },
+    ready: { text: 'Klar', tone: 'ok', Icon: Check },
+    waiting: { text: 'Venter', tone: 'off', Icon: Clock },
+    off: { text: 'Av – overstyrt', tone: 'off', Icon: Pause },
+};
+
+// «Nødpåfylling»: vakta som varmer tanken på dag-tariff når den blir for kald (heatGuardView i
+// services/smart-heat.js). Temperaturlinje med terskelen og stoppunktet som merker og temperaturen
+// nå som markør; mens den fyller er strekningen fra terskelen til nå fylt.
+function HeatGuard({ guard }) {
+    const pill = GUARD_PILL[guard.state];
+    const active = guard.state === 'active';
+    const start = heatTempText(guard.start, 0);
+    const stop = guard.stop != null ? heatTempText(guard.stop, 0) : null;
+    const below = guard.aboveStart != null && guard.aboveStart < 0;
+    const stats = active
+        ? [
+            { label: stop ? `Gjenstår til ${stop}` : 'I tanken', value: guard.remaining != null ? heatTempText(guard.remaining) : heatTempText(guard.value) },
+            { label: `Tilført · ${guard.levelText}`, value: guard.addedText || '–' },
+        ]
+        : [
+            { label: below ? 'Under terskelen' : 'Over terskelen', value: guard.aboveStart != null ? heatTempText(Math.abs(guard.aboveStart)) : '–', tone: below ? 'tight' : null },
+            { label: 'Fyllinger i dag', value: guard.fillsToday > 0 ? guard.todayText : 'Ingen' },
+        ];
+    const caption = guard.state === 'off' ? 'Kjører bare når Strømstyringen står på automatikk. Nå er berederen overstyrt.'
+        : active ? `Tanken falt under ${start} på dag-tariff. Berederen varmer på ${guard.levelText}${stop ? ` til ${stop}` : ' til den er over terskelen igjen'}, og går så tilbake til dagnivå.${guard.fillsToday > 0 ? ` Tidligere i dag: ${guard.todayText}.` : ''}`
+        : guard.state === 'waiting' ? `Nylig fylt. Slår ikke inn igjen før tanken har vært godt over ${start}.`
+        : `Slår inn på dag-tariff hvis tanken faller under ${start}, og varmer da på ${guard.levelText}${stop ? ` til ${stop}` : ''}.`;
+    const nowAlign = guard.valuePct < 14 ? 'left' : guard.valuePct > 86 ? 'right' : 'center';
+
+    return (
+        <div className={`climate-group climate-sh climate-hg is-${guard.state}`} data-testid="heat-guard" data-hg-state={guard.state}>
+            <label className="climate-sh-head">
+                <span>Nødpåfylling</span>
+                <span className={`climate-sh-verdict is-${pill.tone}`}><pill.Icon size={13} /> {pill.text}</span>
+            </label>
+
+            <div className="climate-hg-line" role="img" aria-label={`Tanken er ${heatTempText(guard.value)}. Nødpåfylling under ${start}${stop ? `, varmer til ${stop}` : ''}.`}>
+                <div className="climate-hg-above">
+                    {guard.valuePct != null && <span style={{ left: `${guard.valuePct}%` }} data-align={nowAlign}>nå {heatTempText(guard.value)}</span>}
+                </div>
+                <div className="climate-hg-track">
+                    <i className="is-danger" style={{ width: `${guard.startPct}%` }} />
+                    {guard.stopPct != null && <i className="is-fill" style={{ left: `${guard.startPct}%`, width: `${guard.stopPct - guard.startPct}%` }} />}
+                    {guard.progressPct != null && guard.progressPct > guard.startPct && <i className="is-progress" style={{ left: `${guard.startPct}%`, width: `${guard.progressPct - guard.startPct}%` }} />}
+                    <b className="is-tick" style={{ left: `${guard.startPct}%` }} />
+                    {guard.stopPct != null && <b className="is-tick" style={{ left: `${guard.stopPct}%` }} />}
+                    {guard.valuePct != null && <b className="is-now" style={{ left: `${guard.valuePct}%` }} />}
+                </div>
+                <div className="climate-hg-below">
+                    <span style={{ left: `${guard.startPct}%` }}>{start}</span>
+                    {guard.stopPct != null && <span style={{ left: `${guard.stopPct}%` }}>{stop}</span>}
+                    <span className="is-end">{guard.hiText}</span>
+                </div>
+            </div>
+
+            <div className="climate-stats">
+                {stats.map(i => <div key={i.label}><span>{i.label}</span><b className={i.tone ? `climate-sh-${i.tone}` : ''}>{i.value}</b></div>)}
+            </div>
+
+            <div className="climate-tiny">{caption}</div>
+        </div>
+    );
+}
 
 // «Smartvarme»: hva Strømstyring gjør med berederen i natt (smartHeatView i services/smart-heat.js):
 // regnestykket som tidslinje per effekttrinn når sensoren har regnet, ellers en statuslinje (varm,
@@ -50,9 +116,18 @@ export default function SmartHeat({ device, lm }) {
         </>
     ) : null;
 
+    // Nødpåfyllingen har egen gruppe: øverst mens den fyller, ellers under smartvarmen
+    const guard = view.guard;
+    const guardGroup = guard?.show === 'full' ? <HeatGuard guard={guard} /> : null;
+    const guardFirst = guard?.state === 'active';
+    const guardSummary = guard?.show === 'summary'
+        ? <div className="climate-tiny" data-testid="heat-guard-summary">Nødpåfylling i dag: {guard.todayText}.</div>
+        : null;
+    const wrap = (main) => <>{guardFirst && guardGroup}{main}{!guardFirst && guardGroup}</>;
+
     if (!plan) {
         const Icon = STATUS_ICON[view.kind] || Clock;
-        return (
+        return wrap(
             <div className="climate-group climate-sh" data-testid="smart-heat" data-sh-kind={view.kind}>
                 <label>Smartvarme</label>
                 <div className="climate-sh-status">
@@ -66,6 +141,7 @@ export default function SmartHeat({ device, lm }) {
                     <div><span>I tanken</span><b>{view.tempText}</b></div>
                     <div><span>Trinn nå</span><b className="climate-sh-level"><LevelBars lit={view.bars} count={view.barCount} />{view.levelText}</b></div>
                 </div>
+                {guardSummary}
                 {controls}
             </div>
         );
@@ -81,7 +157,7 @@ export default function SmartHeat({ device, lm }) {
         { label: 'Margin til frist', value: late ? `${durationText(plan.marginMin)} for sent` : durationText(plan.marginMin), tone: plan.tone !== 'ok' ? plan.tone : null },
     ].filter(i => i.value);
 
-    return (
+    return wrap(
         <div className="climate-group climate-sh" data-testid="smart-heat" data-sh-kind="plan" data-sh-tone={plan.tone}>
             <label className="climate-sh-head">
                 <span>Smartvarme i natt</span>
@@ -138,6 +214,7 @@ export default function SmartHeat({ device, lm }) {
                 Anslaget regner som om hele tanken er kald, så klokkeslettet flytter seg som regel tidligere utover natta.
             </div>
 
+            {guardSummary}
             {controls}
         </div>
     );

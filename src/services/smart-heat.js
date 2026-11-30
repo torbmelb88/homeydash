@@ -97,6 +97,54 @@ export const heatVerdictText = (plan) => (
         : plan.tone === 'tight' ? `Knapp margin til ${plan.readyClock}`
             : `Rekker ${plan.readyClock}`);
 
+const kwhText = (v) => `${Number(v).toFixed(1).replace('.', ',')} kWh`;
+export const fillsText = (n, kwh) => `${n === 1 ? '1 fylling' : `${n} fyllinger`}${kwh > 0 ? ` · ${kwhText(kwh)}` : ''}`;
+
+// Nødpåfyllingen (lm.heat.guard, se heatGuardOf i load-manager.js) klar til visning. `show`:
+//   full    – egen gruppe med temperaturlinje: på dag-tariff, eller mens en fylling pågår
+//   summary – bare «Nødpåfylling i dag: 1 fylling · 4,9 kWh» (natt, når det har vært fyllinger)
+//   null    – ingenting å vise
+// `state`: active (fyller nå) | ready (armert) | waiting (nylig fylt, ikke armert) | off (en
+// overstyring er på – vakta kjører bare i automatikk). Linja går fra litt under terskelen til
+// berederens måltemperatur, med terskelen (`start`) og stoppunktet (`stop`) som merker.
+export function heatGuardView(device, lm) {
+    const guard = lm?.heat?.guard;
+    if (!guard || guard.start == null) return null;
+    const caps = device?.capabilitiesObj || {};
+    const value = guard.value ?? caps.measure_temperature?.value ?? lm.heat.temp ?? null;
+    const overridden = isOverrideActive(lm.override);
+    const day = lm.tariff ? lm.tariff === 'dag' : lm.heat.kind === 'idle';
+    const active = guard.active && !overridden;
+    const show = active || day ? 'full' : guard.fillsToday > 0 ? 'summary' : null;
+    if (!show) return null;
+
+    const stop = guard.stop != null && guard.stop > guard.start ? guard.stop : null;
+    const target = caps.target_temperature?.value ?? lm.heat.target ?? null;
+    const lo = Math.min(guard.start - 5, value != null ? value - 1 : Infinity);
+    const hi = Math.max(target ?? 0, (stop ?? guard.start) + 5, value != null ? value + 2 : 0);
+    const pct = (v) => Math.max(0, Math.min(100, ((v - lo) / (hi - lo)) * 100));
+    return {
+        show,
+        state: overridden ? 'off' : active ? 'active' : guard.armed ? 'ready' : 'waiting',
+        value,
+        start: guard.start,
+        stop,
+        // Positiv = over terskelen
+        aboveStart: value != null ? value - guard.start : null,
+        remaining: active && stop != null && value != null ? Math.max(0, stop - value) : null,
+        levelText: levelText(guard.level),
+        addedText: guard.addedKwh != null ? kwhText(guard.addedKwh) : null,
+        fillsToday: guard.fillsToday,
+        todayText: fillsText(guard.fillsToday, guard.kwhToday),
+        startPct: pct(guard.start),
+        stopPct: stop != null ? pct(stop) : null,
+        valuePct: value != null ? pct(value) : null,
+        // Hvor langt fyllingen er kommet (fra terskelen mot stoppunktet)
+        progressPct: active && value != null ? pct(Math.min(value, stop ?? value)) : null,
+        hiText: tempText(hi, 0),
+    };
+}
+
 // Høyeste effekttrinn berederen har («3000w») – det «Varm nå» setter. null uten effektvelger.
 export function fullLevelOf(device) {
     const levels = (device?.capabilitiesOptions?.power_mode?.values || []).map(v => v.id).filter(l => levelWatts(l) > 0);
@@ -108,7 +156,8 @@ export function fullLevelOf(device) {
 //   override – en overstyring er på. Planen vises ikke: med «override»/«…til_tariffendring»
 //              hoppes smartvarmen over i integrasjonen (smartvarme-attributtene er da gamle), og
 //              med «…unless_critical» står berederen på det brukeren valgte, ikke på valgt trinn
-//   warm | buffer | freeDay | noTemp | guard | idle | other – statuslinje med ikon og forklaring
+//   warm | buffer | freeDay | noTemp | idle | other – statuslinje med ikon og forklaring
+// `guard` = nødpåfyllingen (heatGuardView), som har sin egen gruppe.
 // null når Strømstyring ikke har smartvarme for enheten.
 export function smartHeatView(device, lm) {
     const heat = lm?.heat;
@@ -125,6 +174,7 @@ export function smartHeatView(device, lm) {
         levelText: levelText(actual ?? heat.level),
         bars: Math.max(0, steps.indexOf(actual) + 1),
         barCount: steps.length || 3,
+        guard: heatGuardView(device, lm),
     };
     const status = (kind, tone, title, text) => ({ ...base, kind, tone, title, text, plan: null });
 
@@ -163,10 +213,6 @@ export function smartHeatView(device, lm) {
             return status('noTemp', 'warn', 'Mangler temperatur – full effekt',
                 'Får ikke lest temperaturen i tanken. Berederen varmer på full effekt for sikkerhets skyld.');
         case 'idle':
-            if (heat.guardActive) {
-                return status('guard', 'warn', 'Minstenivå – fyller opp nå',
-                    `Tanken ble for kald, så berederen varmer${heat.guardStop != null ? ` opp til ${tempText(heat.guardStop, 0)}` : ''} selv om det er dag-tariff.`);
-            }
             return status('idle', 'off', 'Venter på natt-tariff',
                 levelWatts(actual) > 0
                     ? 'Smartvarmen velger trinn når natt-tariffen starter.'
@@ -181,6 +227,12 @@ export function smartHeatView(device, lm) {
 // Kort tekst til bereder-kortet på Klima-siden: «≈ 03:01» (mobil) / «klar ≈ 03:01» (bred).
 // null når det ikke finnes noen plan.
 export function heatCardText(view) {
+    // Nødpåfylling pågår: «23,4° → 40°» (mobil) / «23,4° · nødpåfylling til 40°» (bred)
+    const guard = view?.guard;
+    if (guard?.state === 'active') {
+        const to = guard.stop != null ? tempText(guard.stop, 0) : '';
+        return { tone: 'tight', late: false, short: to ? `→ ${to}` : 'fyller', long: `nødpåfylling${to ? ` til ${to}` : ''}`, target: '' };
+    }
     const plan = view?.plan;
     if (!plan || !plan.doneClock) return null;
     return {
