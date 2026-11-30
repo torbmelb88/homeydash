@@ -9,7 +9,7 @@ import ClimateCard from './climate/ClimateCard';
 import ClimateDetail from './climate/ClimateDetail';
 import useClimateControl from '../hooks/useClimateControl';
 import {
-    buildClimateSections, climateStatus, defaultNameOf, findPowerDevice, formatPower, formatTemp, isPowerCandidate, isWaterHeater, keyOf, powerCapOf,
+    buildClimateSections, climateStatus, defaultNameOf, findPowerDevice, floorSensorsOf, formatPower, formatTemp, isPowerCandidate, isWaterHeater, keyOf, kindOf, powerCapOf,
 } from '../services/climate';
 import { findLoadManager } from '../services/load-manager';
 import { haId, OUTDOOR_SHADE_TEMPERATURE } from '../services/ha-entities';
@@ -57,6 +57,13 @@ export default function ClimatePage({ page }) {
         [all, devices]
     );
 
+    // Varmegulv: gulv- og romføler og hvilken termostaten regulerer mot (deviceId → floorSensorsOf).
+    // Slås opp her fordi Heatit-følerne er frittstående enheter som må hentes fra hele enhetslista.
+    const floorSensors = useMemo(
+        () => Object.fromEntries(all.filter(d => kindOf(d) === 'floor').map(d => [d.id, floorSensorsOf(d, devices)])),
+        [all, devices]
+    );
+
     const openDevice = openKey ? all.find(d => keyOf(d) === openKey) : null;
     // Utvidet visning portaleres til <body> på små skjermer — lukk den når siden ikke vises
     useEffect(() => {
@@ -76,7 +83,7 @@ export default function ClimatePage({ page }) {
     const outdoor = settings.showOutdoor !== false ? outdoorTempOf(devices, all) : null;
 
     const detail = openDevice && (
-        <ClimateDetail device={openDevice} devices={devices} meter={meters[openDevice.id]} lm={loadManagers[openDevice.id]} name={nameOf(openDevice)} ctl={ctl} settings={settings} onClose={() => setOpenKey(null)} />
+        <ClimateDetail device={openDevice} devices={devices} meter={meters[openDevice.id]} lm={loadManagers[openDevice.id]} floorSensors={floorSensors[openDevice.id]} name={nameOf(openDevice)} ctl={ctl} settings={settings} onClose={() => setOpenKey(null)} />
     );
 
     return (
@@ -121,6 +128,7 @@ export default function ClimatePage({ page }) {
                                             device={d}
                                             meter={meters[d.id]}
                                             lm={loadManagers[d.id]}
+                                            floorSensors={floorSensors[d.id]}
                                             name={nameOf(d)}
                                             ctl={ctl}
                                             settings={settings}

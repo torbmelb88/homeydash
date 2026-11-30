@@ -1524,6 +1524,11 @@ export const applyEntityUpdateToDevice = (device, entityState) => {
                 // Puls-knapp (IR-sending) for å slå displayet på pumpa av/på.
                 // HA vet ikke om displayet faktisk er på — verdien er kun sist-trykket-tidspunkt.
                 addCap('display_toggle', value, null, 'button');
+            } else if (domain === 'select' && (obj.endsWith('_sensor_mode') || obj.endsWith('_temperature_control_reference'))) {
+                // Hvilken føler gulvtermostaten regulerer mot (Heatit «F-Mode, floor sensor mode»,
+                // Namron «Room sensor»). Tolkes av floorSensorsOf i services/climate.js.
+                // Kun visning – de andre select-entitetene på klimaenheter mappes fortsatt ikke.
+                if (value && value !== 'unknown' && value !== 'unavailable') addCap('sensor_mode', value, null, 'string');
             } else if (domain === 'sensor') {
                 const val = parseFloat(value);
                 if (obj.includes('outdoor_temp') || obj.endsWith('_outdoor_temperature')) {
@@ -1533,6 +1538,14 @@ export const applyEntityUpdateToDevice = (device, entityState) => {
                 } else if (obj.endsWith('_floor_temperature')) {
                     // Gulvføler på varmegulv-termostater; 0 = ingen føler tilkoblet
                     if (val) addCap('measure_temperature.floor', val, '°C');
+                } else if (obj.endsWith('_external_temperature')) {
+                    // Ekstern føler (Heatit/Namron); 0 = ingen føler tilkoblet
+                    if (val) addCap('measure_temperature.external', val, '°C');
+                } else if (obj === `${(device.primaryEntityId || '').split('.')[1]}_temperature`) {
+                    // Termostatens innebygde romføler (sensor.<termostat>_temperature). Egen
+                    // capability: `measure_temperature` er termostatens «nå»-temperatur, som
+                    // følger føleren den regulerer mot (gulvføleren på badet).
+                    if (val) addCap('measure_temperature.room', val, '°C');
                 } else if (attr.device_class === 'power' || attr.unit_of_measurement === 'W') {
                     addCap('measure_power', isNaN(val) ? 0 : val, 'W');
                 } else if (obj.endsWith('_energy_daily')) {

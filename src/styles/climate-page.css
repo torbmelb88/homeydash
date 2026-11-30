@@ -1202,3 +1202,136 @@
 
 .climate-hg-track b.is-tick { top: 0; bottom: 0; background: rgba(248, 250, 252, 0.4); }
 .climate-hg-track b.is-now { top: -4px; bottom: -4px; background: var(--color-text-primary); }
+
+/* ── Varmegulv: gulv- og romføler (des 2026) ───────────────────────────────── */
+/* Liten tekst under ønsket temperatur: føleren tallet gjelder («gulv» / «rom») */
+.temp-stepper-value.has-caption { line-height: 1; }
+
+.temp-stepper-caption {
+    display: block;
+    margin-top: 3px;
+    font-size: 0.66rem;
+    font-style: normal;
+    font-weight: 500;
+    line-height: 1;
+    letter-spacing: 0;
+    color: var(--color-text-tertiary);
+}
+
+/* Kortet: «Gulv 35,3°  Rom 22,3°», den som er i bruk fremhevet med prikk */
+.climate-card-sensors {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 9px;
+    font-size: 0.8rem;
+    color: var(--color-text-tertiary);
+}
+
+.climate-card-sensors > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+}
+
+.climate-card-sensors > span.is-active {
+    font-weight: 600;
+    color: var(--color-text-primary);
+}
+
+.climate-card.is-off .climate-card-sensors > span.is-active { color: var(--color-text-secondary); }
+
+.climate-card-sensors i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--climate-heat);
+}
+
+/* Utvidet visning: tverrsnitt med romføleren over gulvflaten og gulvføleren under (FloorSection.jsx) */
+.climate-fs {
+    align-self: stretch;
+    display: flex;
+    flex-direction: column;
+    margin-top: 6px;
+    border-radius: 14px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(0, 0, 0, 0.2);
+    overflow: hidden;
+}
+
+.climate-fs-band {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    height: 60px;
+    padding: 0 14px;
+    color: var(--color-text-tertiary);
+}
+
+.climate-fs-band.is-floor {
+    height: 56px;
+    padding-bottom: 8px;
+    box-sizing: border-box;
+    background: rgba(255, 255, 255, 0.02);
+}
+
+.climate-fs-band.is-active { background: rgba(255, 255, 255, 0.05); color: var(--color-text-primary); }
+.climate-fs.is-heating .climate-fs-band.is-floor { background: rgba(251, 146, 60, 0.13); }
+
+.climate-fs-surface { height: 2px; background: rgba(255, 255, 255, 0.28); }
+
+.climate-fs-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.climate-fs-label em {
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.69rem;
+    font-style: normal;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--climate-heat);
+    background: rgba(251, 146, 60, 0.16);
+}
+
+.climate-fs-label em.is-limit,
+.climate-fs.is-off .climate-fs-label em {
+    color: var(--color-text-secondary);
+    background: var(--color-surface-raised);
+}
+
+.climate-fs-band b {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: var(--color-text-secondary);
+}
+
+.climate-fs-band.is-active b { color: var(--color-text-primary); }
+.climate-fs.is-off .climate-fs-band.is-active,
+.climate-fs.is-off .climate-fs-band.is-active b { color: var(--color-text-secondary); }
+
+/* Varmekabelen */
+.climate-fs-cable {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 5px;
+    width: 100%;
+    height: 10px;
+    fill: none;
+    stroke: rgba(148, 163, 184, 0.45);
+    stroke-width: 2;
+    stroke-linecap: round;
+}
+
+.climate-fs.is-heating .climate-fs-cable { stroke: var(--climate-heat); }

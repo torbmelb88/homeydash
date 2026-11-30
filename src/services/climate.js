@@ -36,6 +36,85 @@ export const kindOf = (d) => {
 
 export const defaultNameOf = (d) => (isWaterHeater(d) ? 'Bereder' : (d.zoneName || d.name));
 
+// ── Følerne på en gulvtermostat (des 2026) ──────────────────────────────────────────────────
+// Gulvtermostatene har innebygd romføler og (oftest) gulvføler, og regulerer mot én av dem.
+// Ønsket temperatur gjelder DEN føleren – 35° på badet er gulvet, 25° på toalettet er rommet.
+// Følervalget leses fra select-entiteten (capability `sensor_mode`):
+//   Heatit Z-TRM3: «F-Mode, floor sensor mode» | «A-Mode, internal room sensor mode» |
+//     «AF-Mode, internal sensor and floor sensor mode» (rom, med gulvføleren som grense) |
+//     «A2-mode, external room sensor mode» | «A2F-mode, external sensor with floor limitation»
+//   Namron 4512744: «Room sensor» | «Floor sensor» | «Room and floor sensor»
+// Entitetene er deaktivert som standard i HA (aktivert 1/12-2026). Mangler valget, utledes det
+// av hvilken føler termostatens «nå»-temperatur er lik (HA lar den følge føleren det reguleres
+// mot) – tvetydig når de to viser samme tall, og da merkes ingen.
+function parseSensorMode(raw) {
+    const s = String(raw ?? '').trim();
+    const code = /^(A2F|A2|AF|A|F)-mode\b/i.exec(s)?.[1]?.toUpperCase();
+    if (code) return { use: code === 'F' ? 'floor' : code.startsWith('A2') ? 'external' : 'room', floorLimit: code === 'AF' || code === 'A2F' };
+    const l = s.toLowerCase();
+    if (l === 'floor sensor') return { use: 'floor', floorLimit: false };
+    if (l === 'room sensor') return { use: 'room', floorLimit: false };
+    if (l === 'room and floor sensor') return { use: 'room', floorLimit: true };
+    return null;
+}
+
+const SENSOR_REF = { floor: 'gulv', room: 'rom', external: 'ekstern' };
+const SENSOR_TARGET = { floor: 'Ønsket gulvtemperatur', room: 'Ønsket romtemperatur', external: 'Ønsket romtemperatur' };
+
+// → { room, floor, external, use ('floor' | 'room' | 'external' | null), floorLimit, sensors[],
+//     ref («gulv»/«rom» under ønsket temperatur), targetLabel, modeText } eller null når enheten
+// ikke melder noen av følerne (varmepumper, andre termostater).
+export function floorSensorsOf(d, devices = []) {
+    const caps = d?.capabilitiesObj || {};
+    const asNum = (v) => { const n = typeof v === 'number' ? v : parseFloat(v); return isNaN(n) ? null : n; };
+    // Namron har følerne på samme HA-enhet som termostaten (capabilities fra hub-mapper). Heatit
+    // Z-TRM3 får derimot hver føler på sin EGEN registry-enhet («Romføler», «Gulvføler», «Ekstern
+    // føler») og er derfor ikke med i termostatens composite – de slås opp som frittstående
+    // enheter på entity-id-prefikset (sensor.<termostat>_temperature / _floor_temperature / …).
+    const prefix = (d?.primaryEntityId || d?.entityId || '').split('.')[1] || '';
+    const sibling = (suffix) => {
+        if (!prefix) return null;
+        const id = `sensor.${prefix}_${suffix}`;
+        const s = devices.find(x => x.id === id || x.entityId === id);
+        return s ? asNum(s.capabilitiesObj?.measure_temperature?.value ?? s.state) : null;
+    };
+    // 0 fra gulv-/ekstern føler = ingen føler tilkoblet
+    const read = (capId, suffix, zeroIsNone) => {
+        const v = asNum(caps[capId]?.value) ?? sibling(suffix);
+        return zeroIsNone && v === 0 ? null : v;
+    };
+    const room = read('measure_temperature.room', 'temperature', false);
+    const floor = read('measure_temperature.floor', 'floor_temperature', true);
+    const external = read('measure_temperature.external', 'external_temperature', true);
+    if (room == null && floor == null) return null;
+
+    let mode = parseSensorMode(caps.sensor_mode?.value);
+    if (!mode) {
+        const current = asNum(caps.measure_temperature?.value);
+        const same = (v) => v != null && current != null && Math.abs(v - current) < 0.05;
+        if (floor == null) mode = { use: 'room', floorLimit: false };
+        else if (same(floor) !== same(room)) mode = { use: same(floor) ? 'floor' : 'room', floorLimit: false };
+    }
+    const use = mode?.use ?? null;
+    const floorLimit = !!mode?.floorLimit && floor != null;
+    const air = use === 'external' ? external : room;
+
+    const sensors = [
+        floor != null && { key: 'floor', label: 'Gulv', temp: floor, active: use === 'floor' },
+        air != null && { key: 'room', label: use === 'external' ? 'Ekstern' : 'Rom', temp: air, active: use === 'room' || use === 'external' },
+    ].filter(Boolean);
+
+    return {
+        room, floor, external, use, floorLimit, sensors,
+        ref: SENSOR_REF[use] || '',
+        targetLabel: SENSOR_TARGET[use] || 'Ønsket temperatur',
+        modeText: use === 'floor' ? 'Gulvføler'
+            : use === 'external' ? (floorLimit ? 'Ekstern føler med gulvgrense' : 'Ekstern føler')
+                : use === 'room' ? (floorLimit ? 'Romføler med gulvgrense' : 'Romføler')
+                    : null,
+    };
+}
+
 // → [{ kind, label, devices[] }] (tomme seksjoner utelates). Rekkefølge: settings.order, deretter navn.
 export function buildClimateSections(devices, settings = {}, { includeExcluded = false } = {}) {
     const excluded = new Set(settings.excludedDeviceIds || []);

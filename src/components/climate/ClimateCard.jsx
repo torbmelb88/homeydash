@@ -29,7 +29,7 @@ export function ClimateBadge({ device, status, mode, large = false, imageChoice 
 
 // Ett kort på klimasiden. Venstre del (merke + navn) åpner utvidet visning; høyre del er
 // −/+ (termostater), «Slå på» (av) eller fyllingsgrad + Boost (bereder).
-export default function ClimateCard({ device, meter, lm, name, ctl, settings, selected, onOpen }) {
+export default function ClimateCard({ device, meter, lm, floorSensors: floorSensorsIn, name, ctl, settings, selected, onOpen }) {
     const kind = kindOf(device);
     const mode = ctl.capOf(device, 'thermostat_mode');
     const target = ctl.targetOf(device);
@@ -41,6 +41,8 @@ export default function ClimateCard({ device, meter, lm, name, ctl, settings, se
 
     // Bereder med smartvarme-plan: «56,2° · ≈ 03:01» (mobil) / «56,2° → 70° · klar ≈ 03:01» (bred)
     const heatText = kind === 'wh' && settings.showSmartHeat !== false ? heatCardText(smartHeatView(device, lm)) : null;
+    // Varmegulv: gulv- og romføler side om side, med den termostaten regulerer mot fremhevet
+    const floorSensors = status.na ? null : floorSensorsIn;
 
     let sub;
     if (status.na) sub = 'Utilgjengelig';
@@ -98,6 +100,7 @@ export default function ClimateCard({ device, meter, lm, name, ctl, settings, se
                 min={min}
                 max={max}
                 pending={ctl.isPending(device)}
+                caption={floorSensors?.ref}
                 onStep={(dir) => ctl.stepTarget(device, dir)}
             />
         );
@@ -114,7 +117,18 @@ export default function ClimateCard({ device, meter, lm, name, ctl, settings, se
             <ClimateBadge device={device} status={status} mode={mode} imageChoice={settings.productImages?.[keyOf(device)]} />
             <div className="climate-card-name">
                 <strong>{name}</strong>
-                <span>{sub}</span>
+                {floorSensors ? (
+                    <div className="climate-card-sensors">
+                        {floorSensors.sensors.map(s => (
+                            <span key={s.key} className={s.active ? 'is-active' : ''}>
+                                {s.active && floorSensors.sensors.length > 1 && <i aria-hidden="true" />}
+                                {s.label} {formatTemp(s.temp)}°
+                            </span>
+                        ))}
+                        {/* Statusteksten («Varmer») er utelatt her: merket bærer den, og med to
+                            følere brøt den over på en egen linje i de smale kortene */}
+                    </div>
+                ) : <span>{sub}</span>}
             </div>
             <ChevronRight className="climate-card-chevron" size={18} />
             <div className="climate-card-control">{control}</div>
