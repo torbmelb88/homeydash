@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, AlertTriangle, Zap } from 'lucide-react';
+import { Check, AlertTriangle, Zap, Moon } from 'lucide-react';
 import { clockText, durationText, planVerdictText } from '../../services/load-manager';
 import OverrideChooser from '../OverrideChooser';
 import { CHARGE_NOW_INTRO, fmt1, stop } from './shared';
@@ -31,6 +31,8 @@ export default function ChargePlan({ plan, lmAction }) {
     const pos = (t) => Math.max(0, Math.min(100, ((t - t0) / (t1 - t0)) * 100));
 
     const pFrom = pos(from), pDone = pos(done), pDeadline = pos(deadline), pTariff = showTariff ? pos(tariffEnd) : null;
+    // Frist-teksten står til venstre for merket sitt når merket er på høyre halvdel
+    const deadlineRight = pDeadline > 50;
     const seg = (a, b) => ({ left: `${a}%`, width: `${Math.max(0, b - a)}%` });
 
     // Etiketter under linja: start og ferdig hver for seg, eller samlet når blokka er kort
@@ -72,9 +74,19 @@ export default function ChargePlan({ plan, lmAction }) {
 
             <div className="vp-plan-line" role="img" aria-label={`${planVerdictText(plan)}. Lading ${startText} til ${doneText}, frist ${plan.readyClock}.`}>
                 <div className="vp-plan-above">
-                    <span className="is-deadline" style={{ left: `${pDeadline}%` }} data-align={pDeadline > 50 ? 'right' : 'left'}>frist {plan.readyClock}</span>
-                    {showTariff && pTariff - pDeadline >= 14 && (
-                        <span style={{ left: `${pTariff}%` }} data-align="right">natt-tariff til {clockText(plan.tariffEnd)}</span>
+                    <span className="is-deadline" style={{ left: `${pDeadline}%` }} data-align={deadlineRight ? 'right' : 'left'}>frist {plan.readyClock}</span>
+                    {/* Natt-tariffens slutt får plassen mellom frist-teksten og merket sitt. CSS velger
+                        full tekst, måne + klokkeslett eller ingenting etter hvor bred den plassen er. */}
+                    {showTariff && pTariff > pDeadline && (
+                        <div
+                            className="vp-plan-tariff"
+                            style={deadlineRight
+                                ? { left: `${pDeadline}%`, width: `${pTariff - pDeadline}%` }
+                                : { left: `calc(${pDeadline}% + 5.5rem)`, width: `calc(${pTariff - pDeadline}% - 5.5rem)` }}
+                        >
+                            <span className="is-long">natt-tariff til {clockText(plan.tariffEnd)}</span>
+                            <span className="is-short" title={`Natt-tariff til ${clockText(plan.tariffEnd)}`}><Moon size={11} />{clockText(plan.tariffEnd)}</span>
+                        </div>
                     )}
                 </div>
                 <div className="vp-plan-track">

@@ -399,6 +399,28 @@
 .vp-plan-above span[data-align="right"],
 .vp-plan-below span[data-align="right"] { transform: translateX(-100%); }
 .vp-plan-above span.is-deadline { color: var(--color-text-secondary); font-weight: 600; }
+
+/* Natt-tariffens slutt over linja. Boksen er plassen mellom frist-teksten og tariffmerket; etter
+   bredden vises full tekst, måne + klokkeslett eller ingenting. Før sto teksten fast ved merket og
+   la seg oppå «frist 05:00» på mobil når de to lå en time fra hverandre (30/11-2026). */
+.vp-plan-tariff {
+    position: absolute;
+    bottom: 0;
+    height: 1.25rem;
+    container-type: inline-size;
+}
+
+.vp-plan-above .vp-plan-tariff span { right: 0; display: none; }
+.vp-plan-above .vp-plan-tariff span.is-short { align-items: center; gap: 3px; }
+
+@container (min-width: 54px) {
+    .vp-plan-above .vp-plan-tariff span.is-short { display: inline-flex; }
+}
+
+@container (min-width: 132px) {
+    .vp-plan-above .vp-plan-tariff span.is-long { display: inline; }
+    .vp-plan-above .vp-plan-tariff span.is-short { display: none; }
+}
 .vp-plan-below span.is-strong { color: var(--color-text-primary); font-weight: 600; }
 
 .vp-plan-track {
