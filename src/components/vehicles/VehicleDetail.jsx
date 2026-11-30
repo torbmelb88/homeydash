@@ -313,7 +313,8 @@ export default function VehicleDetail({ vehicle, car, name, onCharger, chargerSu
                             {hasPort && <span className="vp-chip"><CircleDot size={12} />Ladeluke {portOpen ? 'åpen' : 'lukket'}</span>}
                             {hasCableLock && <span className={`vp-chip${cableLocked ? '' : ' is-warn'}`}>{cableLocked ? <Lock size={12} /> : <Unlock size={12} />}Ladekabel {cableLocked ? 'låst' : 'ulåst'}</span>}
                             {'vehicle_sentry' in caps && <span className={`vp-chip${caps.vehicle_sentry.value ? ' is-on' : ''}`}><Shield size={12} />Vaktmodus {caps.vehicle_sentry.value ? 'på' : 'av'}</span>}
-                            {car.location && <span className="vp-chip"><MapPin size={12} />{locationText(car.location)}</span>}
+                            {/* Kabelen i på laderen, men «borte» fra sporeren = gammel sky-posisjon (Kona) – ikke vis den */}
+                            {car.location && !(onCharger && car.cableConnected && !car.atHome) && <span className="vp-chip"><MapPin size={12} />{locationText(car.location)}</span>}
                             {car.userPresent && <span className="vp-chip">Noen i bilen</span>}
                             {asleep && <span className="vp-chip"><Moon size={12} />Sover</span>}
                             {car.doorsOpen?.length > 0 && <span className="vp-chip is-warn"><DoorOpen size={12} />{car.doorsOpen.length === 1 ? 'Én dør åpen' : `${car.doorsOpen.length} dører åpne`}</span>}

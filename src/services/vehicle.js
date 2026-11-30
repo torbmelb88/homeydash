@@ -151,8 +151,16 @@ export function scoreVehicle(charger, v) {
     if (s.cableConnected === true) { score += 3; reasons.push('kabel tilkoblet'); }
     else if (s.cableConnected === false) { score -= 10; reasons.push('kabel ikke tilkoblet'); }
 
+    // Posisjonen utelukker bare bilen når kabel-sensoren ikke sier «tilkoblet». kia_uvo (Kona)
+    // faller tilbake til en gammel sky-posisjon etter en tvungen oppdatering og kan stå på
+    // not_home i timevis mens bilen lader hjemme (30/11-2026: 743 m unna, hele natta 26/11) –
+    // med veto forsvant både «bilen på laderen» og anslått batteri-%. Med kabelen i trekker
+    // «borte» bare litt ned, så en bil som står hjemme fortsatt vinner over en som lader ute.
     if (s.location === 'home') { score += 2; reasons.push('hjemme'); }
-    else if (s.location && s.location !== 'unknown' && s.location !== 'unavailable') { score -= 10; reasons.push('ikke hjemme'); }
+    else if (s.location && s.location !== 'unknown' && s.location !== 'unavailable') {
+        if (s.cableConnected === true) { score -= 2; reasons.push('posisjonen sier borte'); }
+        else { score -= 10; reasons.push('ikke hjemme'); }
+    }
 
     const chCharging = chargerIsCharging(charger);
     if (chCharging && s.isCharging) { score += 3; reasons.push('lader samtidig'); }
