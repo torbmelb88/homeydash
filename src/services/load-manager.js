@@ -16,13 +16,54 @@
 import { haId, LOAD_MANAGER } from './ha-entities';
 
 export const OVERRIDE_UNLESS_CRITICAL = 'override_unless_critical';
+export const OVERRIDE_UNTIL_TARIFF = 'override_til_tariffendring';
 
+// Merket ved siden av «Strømstyring» (raden farges når overstyringen er på)
 export const OVERRIDE_LABEL = {
     auto: 'Automatisk',
-    override: 'Overstyrt (alltid)',
-    override_unless_critical: 'Lader nå – overstyrt',
-    override_til_tariffendring: 'Overstyrt til tariffendring',
+    override: 'Overstyrt',
+    override_unless_critical: 'Unntatt kritisk',
+    override_til_tariffendring: 'Til tariffendring',
 };
+
+// Overstyringsknappene («Lad nå» på laderen, «Varm nå» på berederen) lar brukeren velge mellom to
+// varianter (brukerønske 30/11-2026). Slik behandler integrasjonen dem (coordinator.py):
+// • override_til_tariffendring: enheten røres ikke i det hele tatt – verken tariffplan,
+//   smartlading/smartvarme eller kapasitetsreduksjoner, heller ikke ved kritisk kapasitet. Ved
+//   neste EKTE tariffskifte settes den tilbake til «auto» og får grunnivået (boost-vinduets
+//   kanter teller ikke).
+// • override_unless_critical: fredet fra tariffplanen og vanlige reduksjoner til brukeren slår den
+//   av, men reduseres når alle auto-enheter er uttømt («kritisk»). Smartlading/smartvarme kjører
+//   fortsatt og kan sette et annet nivå om natten når målet endres.
+// Ingen av dem endrer selve nivået – knappen setter full strøm / full effekt i samme slengen.
+export const isOverrideActive = (override) =>
+    !!override && override !== 'auto' && override !== 'unknown' && override !== 'unavailable';
+
+// «natt-tariffen starter» / «dag-tariffen starter» – brukes etter «til» og «før»
+export const untilTariffText = (lm) => (
+    lm?.tariff === 'natt' ? 'dag-tariffen starter'
+        : lm?.tariff === 'dag' ? 'natt-tariffen starter'
+            : 'neste tariffskifte');
+
+export const overrideChoices = (lm) => [
+    {
+        mode: OVERRIDE_UNTIL_TARIFF,
+        title: 'Til tariffendring',
+        text: `Holder til ${untilTariffText(lm)}, og går så tilbake til automatikk av seg selv. Reduseres ikke, heller ikke ved kritisk kapasitet.`,
+    },
+    {
+        mode: OVERRIDE_UNLESS_CRITICAL,
+        title: 'Unntatt kritisk',
+        text: 'Holder til du slår den av. Reduseres bare når kapasiteten er kritisk.',
+    },
+];
+
+// Kort undertekst til Strømstyring-raden mens overstyringen er på (én linje, ~34 tegn)
+export function overrideRowText(lm, override) {
+    if (override === OVERRIDE_UNTIL_TARIFF) return `Holder til ${untilTariffText(lm)}`;
+    if (override === OVERRIDE_UNLESS_CRITICAL) return lm?.critical ? 'Kritisk kapasitet – reduseres likevel' : 'Holder til du slår den av';
+    return 'Strømstyringen rører den ikke';
+}
 
 // Per-enhet-tilstand. «boost» = enheten står på nattnivået sitt (for laderen: smartladingens
 // mål eller fast nattstrøm), «normal» = dagnivå. Ikke «full strøm» – det avgjør smartladingen.

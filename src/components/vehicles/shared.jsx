@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Zap, SlidersHorizontal } from 'lucide-react';
 import { CHARGER_PRESETS } from '../../services/vehicle';
-import { OVERRIDE_LABEL, OVERRIDE_UNLESS_CRITICAL, loadManagerRowText } from '../../services/load-manager';
+import { OVERRIDE_LABEL, loadManagerRowText, overrideRowText } from '../../services/load-manager';
+import OverrideChooser from '../OverrideChooser';
 
 // Felles småkomponenter for bilsiden (kort + utvidet visning)
 
@@ -35,51 +36,45 @@ export function AmpsPicker({ value, pending, disabled, onPick }) {
     );
 }
 
-// «Lad nå» / «Tilbake til automatikk» mot Strømstyring-integrasjonen. Overstyringen alene endrer
-// ikke strømmen – laderen settes til 25 A i samme slengen. Optimistisk i maks 15 s.
-// NB: smartladingen (natt) kjører også under override_unless_critical og kan sette strømmen ned
-// igjen når målet endres – se load-manager.js.
-export function useLoadManagerAction(api, charger, lm) {
-    const [busy, setBusy] = useState(false);
-    const [optimistic, setOptimistic] = useState(null);
-    const override = (optimistic != null && lm?.override !== optimistic) ? optimistic : lm?.override;
-    const active = !!override && override !== 'auto' && override !== 'unknown' && override !== 'unavailable';
-
-    const set = async (mode) => {
-        if (!lm || busy) return;
-        setBusy(true);
-        setOptimistic(mode);
-        try {
-            await api.setCapability(lm.overrideEntityId, 'select', mode);
-            if (mode !== 'auto') await api.setCapability(charger.id, 'available_current_limit', CHARGER_PRESETS[CHARGER_PRESETS.length - 1]);
-        } catch (err) {
-            console.error('Strømstyring-overstyring feilet', err);
-            setOptimistic(null);
-        } finally {
-            setBusy(false);
-            setTimeout(() => setOptimistic(null), 15000);
-        }
-    };
-    const toggle = () => set(active ? 'auto' : OVERRIDE_UNLESS_CRITICAL);
-    return { override, active, busy, set, toggle };
-}
+// Strømstyring-raden for laderen. «Lad nå» åpner valget mellom de to overstyringsvariantene
+// (OverrideChooser); `action` kommer fra useLoadManagerAction, som setter 25 A i samme slengen.
+// «Automatikk» gir laderen tilbake til tariffplanen.
+export const CHARGE_NOW_INTRO = `Setter laderen på ${CHARGER_PRESETS[CHARGER_PRESETS.length - 1]} A med en gang.`;
 
 export function LoadManagerRow({ lm, action, compact = false }) {
+    const [choosing, setChoosing] = useState(false);
     if (!lm) return null;
-    const sub = action.active
-        ? (lm.critical ? 'Kritisk kapasitet – reduseres likevel' : 'Fredet fra tariffplanen')
-        : loadManagerRowText(lm);
+    const open = choosing && !action.active;
+    const sub = action.active ? overrideRowText(lm, action.override) : loadManagerRowText(lm);
     return (
-        <div className={`vp-lm${action.active ? ' is-override' : ''}${lm.critical ? ' is-critical' : ''}`} onClick={stop} onPointerDown={stop}>
-            <SlidersHorizontal size={15} className="vp-lm-icon" />
-            <div className="vp-lm-text">
-                <strong>Strømstyring <span className="vp-lm-badge">{OVERRIDE_LABEL[action.override] || action.override || 'Automatisk'}</span></strong>
-                {!compact && <span>{sub}</span>}
+        <div className="vp-lm-wrap" onClick={stop} onPointerDown={stop}>
+            <div className={`vp-lm${action.active ? ' is-override' : ''}${lm.critical ? ' is-critical' : ''}`}>
+                <SlidersHorizontal size={15} className="vp-lm-icon" />
+                <div className="vp-lm-text">
+                    <strong>Strømstyring <span className="vp-lm-badge">{OVERRIDE_LABEL[action.override] || action.override || 'Automatisk'}</span></strong>
+                    {!compact && <span>{sub}</span>}
+                </div>
+                <button
+                    type="button"
+                    className={`vp-lm-btn${action.active ? ' is-override' : ''}`}
+                    disabled={action.busy}
+                    aria-expanded={action.active ? undefined : open}
+                    onClick={() => (action.active ? action.set('auto') : setChoosing(c => !c))}
+                >
+                    <Zap size={15} />
+                    {action.active ? 'Automatikk' : 'Lad nå'}
+                </button>
             </div>
-            <button type="button" className={`vp-lm-btn${action.active ? ' is-override' : ''}`} disabled={action.busy} onClick={action.toggle}>
-                <Zap size={15} />
-                {action.active ? 'Automatikk' : 'Lad nå'}
-            </button>
+            {open && (
+                <OverrideChooser
+                    lm={lm}
+                    title="Lad nå – hvor lenge?"
+                    intro={CHARGE_NOW_INTRO}
+                    busy={action.busy}
+                    onPick={(mode) => { setChoosing(false); action.set(mode); }}
+                    onCancel={() => setChoosing(false)}
+                />
+            )}
         </div>
     );
 }

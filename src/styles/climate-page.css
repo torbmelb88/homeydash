@@ -1051,3 +1051,84 @@
 .climate-card-plan-short { display: none; }
 .climate-page--mobile .climate-card-plan-short { display: inline-flex; align-items: center; gap: 3px; vertical-align: bottom; }
 .climate-page--mobile .climate-card-plan-long { display: none; }
+
+/* ── Valg av overstyringsvariant (OverrideChooser.jsx): «Lad nå» / «Varm nå» ──
+   Brukes også på bilsiden og i billader-flisen; dette stilarket lastes globalt. */
+.lm-choose {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    cursor: default;
+    text-align: left;
+}
+
+.lm-choose-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.lm-choose-head strong {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--color-text-primary);
+}
+
+.lm-choose-cancel {
+    min-height: 32px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.lm-choose-intro {
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--color-text-tertiary);
+}
+
+.lm-choose-opt {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-height: 52px;
+    padding: 9px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    background: var(--color-surface-raised);
+    color: var(--color-text-primary);
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+.lm-choose-opt strong { font-size: 0.9rem; font-weight: 600; }
+
+.lm-choose-opt span {
+    font-size: 0.78rem;
+    line-height: 1.4;
+    color: var(--color-text-secondary);
+    white-space: normal;
+}
+
+.lm-choose-opt:active:not(:disabled) { background: rgba(var(--primary-rgb), 0.3); }
+.lm-choose-opt:disabled { opacity: 0.5; cursor: default; }
+
+.lm-choose-opt:focus-visible,
+.lm-choose-cancel:focus-visible {
+    outline: 2px solid var(--color-accent-primary);
+    outline-offset: 2px;
+}

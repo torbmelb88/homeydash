@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Check, AlertTriangle, Zap } from 'lucide-react';
 import { clockText, durationText, planVerdictText } from '../../services/load-manager';
-import { fmt1, stop } from './shared';
+import OverrideChooser from '../OverrideChooser';
+import { CHARGE_NOW_INTRO, fmt1, stop } from './shared';
 
 const HOUR = 3600000;
 // Natt-tariffens slutt tegnes bare når den ligger nær planen (i helgene varer den til mandag)
@@ -12,6 +13,7 @@ const TARIFF_MARGIN_MAX_MIN = 12 * 60;
 // bak. `plan` kommer fra chargePlanOf (services/load-manager.js) – prognose på dagtid eller
 // smartladingens anslag om natten. `lmAction` (valgfri) gir «Lad nå» når planen ikke rekker fristen.
 export default function ChargePlan({ plan, lmAction }) {
+    const [choosing, setChoosing] = useState(false);
     if (!plan) return null;
     const now = plan.now.getTime();
     const forecast = plan.kind === 'forecast';
@@ -99,9 +101,19 @@ export default function ChargePlan({ plan, lmAction }) {
                                 : <>Ladingen blir ikke ferdig til {plan.readyClock} med strømmen som er tilgjengelig.</>}
                     </span>
                     {forecast && lmAction && !lmAction.active && (
-                        <button type="button" className="vp-lm-btn" disabled={lmAction.busy} onClick={lmAction.toggle}><Zap size={15} /> Lad nå</button>
+                        <button type="button" className="vp-lm-btn" disabled={lmAction.busy} aria-expanded={choosing} onClick={() => setChoosing(c => !c)}><Zap size={15} /> Lad nå</button>
                     )}
                 </div>
+            )}
+            {late && forecast && choosing && lmAction && !lmAction.active && (
+                <OverrideChooser
+                    lm={lmAction.lm}
+                    title="Lad nå – hvor lenge?"
+                    intro={CHARGE_NOW_INTRO}
+                    busy={lmAction.busy}
+                    onPick={(mode) => { setChoosing(false); lmAction.set(mode); }}
+                    onCancel={() => setChoosing(false)}
+                />
             )}
 
             <div className="climate-stats">

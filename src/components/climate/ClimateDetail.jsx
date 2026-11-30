@@ -5,7 +5,6 @@ import MiniPowerGraph from '../TileContent/MiniPowerGraph';
 import { ClimateBadge } from './ClimateCard';
 import SmartHeat from './SmartHeat';
 import { modeIcon } from './climateIcons';
-import { smartHeatView } from '../../services/smart-heat';
 import {
     CLIMATE_KINDS, MODE_LABELS, climateStatus, formatPower, formatTemp, keyOf, kindOf, limitsOf, meterReadings, modesOf, optionLabel, optionsOf, powerCapOf,
 } from '../../services/climate';
@@ -107,8 +106,6 @@ export default function ClimateDetail({ device, devices, meter, lm, name, ctl, s
         const fill = caps.fill_level?.value;
         const boost = !!ctl.capOf(device, 'boost');
         const elements = [caps.element_1_active?.value, caps.element_2_active?.value].filter(v => v !== undefined);
-        // Strømstyring sin smartvarme: hvilket trinn den har valgt for natta, og regnestykket bak
-        const heatView = settings.showSmartHeat !== false ? smartHeatView(device, lm) : null;
         return (
             <>
                 {header}
@@ -125,7 +122,8 @@ export default function ClimateDetail({ device, devices, meter, lm, name, ctl, s
                         </span>
                     </div>
 
-                    <SmartHeat view={heatView} lm={lm} />
+                    {/* Strømstyring sin smartvarme: valgt trinn for natta, regnestykket bak og «Varm nå» */}
+                    {settings.showSmartHeat !== false && <SmartHeat device={device} lm={lm} />}
 
                     {device.capabilities?.includes('boost') && (
                         <Group label="Boost">

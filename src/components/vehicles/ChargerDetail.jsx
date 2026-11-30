@@ -3,7 +3,7 @@ import { X, Zap, Plug, BatteryCharging, Lock, Unlock, Car, ChevronRight, WifiOff
 import MiniPowerGraph from '../TileContent/MiniPowerGraph';
 import { AmpsPicker, BatteryBar, Group, LoadManagerRow, Stats, fmt0, fmt1 } from './shared';
 import { formatClock, formatUntil, chargerKey, FINISH_LABEL } from '../../services/vehicle';
-import { smartStatusText, houseModeText, planShortText } from '../../services/load-manager';
+import { smartStatusText, houseModeText, planShortText, untilTariffText, OVERRIDE_UNTIL_TARIFF, OVERRIDE_UNLESS_CRITICAL } from '../../services/load-manager';
 import ChargePlan from './ChargePlan';
 
 const capitalize = (t) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -74,9 +74,13 @@ export default function ChargerDetail({ charger, summary: s, car, carName, lm, l
                     <Group label="Strømstyring">
                         <LoadManagerRow lm={lm} action={lmAction} />
                         <div className="climate-tiny">
-                            {lmAction.active
-                                ? 'Laderen er fredet fra tariffplanen og vanlige kapasitetsreduksjoner, men reduseres hvis huset når kritisk kapasitet, og smartladingen kan fortsatt justere strømmen om natten. «Automatikk» gir laderen tilbake til tariffplanen.'
-                                : '«Lad nå» setter 25 A med en gang og freder laderen fra tariffplanen og vanlige kapasitetsreduksjoner. Smartladingen kan likevel justere strømmen om natten.'}
+                            {!lmAction.active
+                                ? '«Lad nå» setter 25 A med en gang og overstyrer tariffplanen. Du velger om det skal vare til neste tariffskifte, eller til du slår det av.'
+                                : lmAction.override === OVERRIDE_UNTIL_TARIFF
+                                    ? `Strømstyringen rører ikke laderen før ${untilTariffText(lm)}, heller ikke ved kritisk kapasitet. Da går den tilbake til automatikk av seg selv. «Automatikk» gjør det med en gang.`
+                                    : lmAction.override === OVERRIDE_UNLESS_CRITICAL
+                                        ? 'Laderen er fredet fra tariffplanen og vanlige kapasitetsreduksjoner, men reduseres hvis huset når kritisk kapasitet, og smartladingen kan fortsatt justere strømmen om natten. «Automatikk» gir laderen tilbake til tariffplanen.'
+                                        : 'Strømstyringen rører ikke laderen så lenge overstyringen er på. «Automatikk» gir laderen tilbake til tariffplanen.'}
                             {houseModeText(lm.mode) && ` Huset: ${houseModeText(lm.mode)}${lm.tariff ? ` · tariff ${lm.tariff}` : ''}.`}
                             {smartStatusText(lm.smart) && ` Smartlading: ${smartStatusText(lm.smart)}.`}
                         </div>

@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Check, AlertTriangle, Clock, Sun, Moon, Pause } from 'lucide-react';
+import { Check, AlertTriangle, Clock, Sun, Moon, Pause, Zap } from 'lucide-react';
 import { useHomey } from '../../context/HomeyContext';
+import useLoadManagerAction from '../../hooks/useLoadManagerAction';
+import OverrideChooser from '../OverrideChooser';
 import { durationText } from '../../services/load-manager';
-import { heatTempText, heatVerdictText } from '../../services/smart-heat';
+import { fullLevelOf, heatTempText, heatVerdictText, levelText, smartHeatView } from '../../services/smart-heat';
 
 const STATUS_ICON = { warm: Check, buffer: Clock, freeDay: Sun, noTemp: AlertTriangle, guard: AlertTriangle, override: Pause, idle: Moon, other: Clock };
 
@@ -13,26 +15,40 @@ const LevelBars = ({ lit, count }) => (
     </span>
 );
 
-// «Smartvarme»: hva Strømstyring gjør med berederen i natt. `view` kommer fra smartHeatView
-// (services/smart-heat.js): regnestykket som tidslinje per effekttrinn når sensoren har regnet,
-// ellers en statuslinje (varm, buffertimen, fridag, overstyrt, dag-tariff …).
-export default function SmartHeat({ view, lm }) {
+// «Smartvarme»: hva Strømstyring gjør med berederen i natt (smartHeatView i services/smart-heat.js):
+// regnestykket som tidslinje per effekttrinn når sensoren har regnet, ellers en statuslinje (varm,
+// buffertimen, fridag, overstyrt, dag-tariff …). Nederst «Varm nå», som åpner valget mellom
+// overstyringsvariantene og setter berederen på høyeste trinn, eller «Tilbake til automatikk».
+export default function SmartHeat({ device, lm }) {
     const { api } = useHomey();
-    const [busy, setBusy] = useState(false);
+    const full = fullLevelOf(device);
+    const action = useLoadManagerAction(api, lm, full ? () => api.setCapability(device.id, 'power_mode', full) : null);
+    const [choosing, setChoosing] = useState(false);
+    // Optimistisk overstyring, så visningen skifter med en gang knappen er trykket
+    const view = smartHeatView(device, lm ? { ...lm, override: action.override } : lm);
     if (!view) return null;
     const plan = view.plan;
 
-    const backToAuto = async () => {
-        if (busy || !lm?.overrideEntityId) return;
-        setBusy(true);
-        try {
-            await api.setCapability(lm.overrideEntityId, 'select', 'auto');
-        } catch (err) {
-            console.error('Strømstyring-overstyring feilet', err);
-        } finally {
-            setBusy(false);
-        }
-    };
+    const open = choosing && !action.active;
+    const controls = view.kind === 'override' ? (
+        <button type="button" className="climate-wide-btn" disabled={action.busy} onClick={() => action.set('auto')}>Tilbake til automatikk</button>
+    ) : lm?.overrideEntityId && full ? (
+        <>
+            <button type="button" className="climate-wide-btn" disabled={action.busy} aria-expanded={open} onClick={() => setChoosing(c => !c)}>
+                <Zap size={18} /> Varm nå
+            </button>
+            {open && (
+                <OverrideChooser
+                    lm={lm}
+                    title="Varm nå – hvor lenge?"
+                    intro={`Setter berederen på ${levelText(full)} med en gang, uavhengig av tariffplanen.`}
+                    busy={action.busy}
+                    onPick={(mode) => { setChoosing(false); action.set(mode); }}
+                    onCancel={() => setChoosing(false)}
+                />
+            )}
+        </>
+    ) : null;
 
     if (!plan) {
         const Icon = STATUS_ICON[view.kind] || Clock;
@@ -50,9 +66,7 @@ export default function SmartHeat({ view, lm }) {
                     <div><span>I tanken</span><b>{view.tempText}</b></div>
                     <div><span>Trinn nå</span><b className="climate-sh-level"><LevelBars lit={view.bars} count={view.barCount} />{view.levelText}</b></div>
                 </div>
-                {view.kind === 'override' && lm?.overrideEntityId && (
-                    <button type="button" className="climate-wide-btn" disabled={busy} onClick={backToAuto}>Tilbake til automatikk</button>
-                )}
+                {controls}
             </div>
         );
     }
@@ -123,6 +137,8 @@ export default function SmartHeat({ view, lm }) {
                 Velger det laveste trinnet som rekker {plan.target != null ? heatTempText(plan.target, 0) : 'målet'} til kl. {plan.readyClock}, og regner på nytt hvert 5. minutt.
                 Anslaget regner som om hele tanken er kald, så klokkeslettet flytter seg som regel tidligere utover natta.
             </div>
+
+            {controls}
         </div>
     );
 }

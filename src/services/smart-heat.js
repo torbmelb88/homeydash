@@ -5,7 +5,7 @@
 // fullt trinn). Sensoren oppgir bare tiden på VALGT trinn, men tiden på de andre følger av
 // effektforholdet (timer × W valgt / W trinn) – tempoet (7,2 °C/t) trengs derfor ikke her.
 
-import { durationText } from './load-manager';
+import { durationText, isOverrideActive, untilTariffText, OVERRIDE_UNTIL_TARIFF, OVERRIDE_UNLESS_CRITICAL } from './load-manager';
 
 export const HEAT_TIGHT_MIN = 15;
 
@@ -97,10 +97,17 @@ export const heatVerdictText = (plan) => (
         : plan.tone === 'tight' ? `Knapp margin til ${plan.readyClock}`
             : `Rekker ${plan.readyClock}`);
 
+// Høyeste effekttrinn berederen har («3000w») – det «Varm nå» setter. null uten effektvelger.
+export function fullLevelOf(device) {
+    const levels = (device?.capabilitiesOptions?.power_mode?.values || []).map(v => v.id).filter(l => levelWatts(l) > 0);
+    return levels.sort((a, b) => levelWatts(b) - levelWatts(a))[0] || null;
+}
+
 // Alt smartvarme-seksjonen trenger for én bereder. `kind`:
 //   plan     – sensoren har regnet (tidslinje + tall)
-//   override – overstyringen står på «override»/«override_til_tariffendring»: smartvarmen hoppes
-//              over i integrasjonen, og smartvarme-attributtene er da gamle → vises ikke
+//   override – en overstyring er på. Planen vises ikke: med «override»/«…til_tariffendring»
+//              hoppes smartvarmen over i integrasjonen (smartvarme-attributtene er da gamle), og
+//              med «…unless_critical» står berederen på det brukeren valgte, ikke på valgt trinn
 //   warm | buffer | freeDay | noTemp | guard | idle | other – statuslinje med ikon og forklaring
 // null når Strømstyring ikke har smartvarme for enheten.
 export function smartHeatView(device, lm) {
@@ -121,11 +128,19 @@ export function smartHeatView(device, lm) {
     };
     const status = (kind, tone, title, text) => ({ ...base, kind, tone, title, text, plan: null });
 
-    if (lm.override === 'override' || lm.override === 'override_til_tariffendring') {
+    if (isOverrideActive(lm.override)) {
+        if (lm.override === OVERRIDE_UNTIL_TARIFF) {
+            return status('override', 'warn', 'Overstyrt til tariffendring',
+                `Strømstyringen rører ikke berederen før ${untilTariffText(lm)}, heller ikke ved kritisk kapasitet. Da går den tilbake til automatikk av seg selv.`);
+        }
+        if (lm.override === OVERRIDE_UNLESS_CRITICAL) {
+            return status('override', 'warn', 'Overstyrt – unntatt kritisk',
+                lm.critical
+                    ? 'Kapasiteten er kritisk, så berederen reduseres likevel.'
+                    : 'Fredet fra tariffplanen og vanlige reduksjoner til du slår det av. Reduseres likevel ved kritisk kapasitet, og smartvarmen kan velge et annet trinn om natten.');
+        }
         return status('override', 'warn', 'Overstyrt – smartvarmen står stille',
-            lm.override === 'override_til_tariffendring'
-                ? 'Strømstyringen rører ikke berederen før neste tariffskifte.'
-                : 'Strømstyringen rører ikke berederen så lenge overstyringen er på.');
+            'Strømstyringen rører ikke berederen så lenge overstyringen er på.');
     }
 
     if (heat.kind === 'plan') {

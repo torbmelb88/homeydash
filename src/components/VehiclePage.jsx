@@ -9,12 +9,12 @@ import ChargerCard from './vehicles/ChargerCard';
 import ChargerDetail from './vehicles/ChargerDetail';
 import VehicleCard from './vehicles/VehicleCard';
 import VehicleDetail from './vehicles/VehicleDetail';
-import { useLoadManagerAction } from './vehicles/shared';
+import useLoadManagerAction from '../hooks/useLoadManagerAction';
 import useVehicleControl from '../hooks/useVehicleControl';
 import useSessionEnergyAt from '../hooks/useSessionEnergyAt';
 import {
     allChargers, buildVehicleList, chargerKey, chargerSummary, findChargingVehicle, findPageCharger, formatClock, vehicleKey, vehicleName, vehicleSummary,
-    chargeFinish, kwhPerPctOf, haSocMatches, FINISH_LABEL,
+    chargeFinish, kwhPerPctOf, haSocMatches, FINISH_LABEL, CHARGER_PRESETS,
 } from '../services/vehicle';
 import { findLoadManager, allOverrideSelects, chargePlanOf, chargingNowEstimate, planShortText, planVerdictText } from '../services/load-manager';
 import { formatPower } from '../services/climate';
@@ -42,7 +42,10 @@ export default function VehiclePage({ page }) {
     // Strømstyring slås alltid opp (smartladingens ferdig-tid brukes selv om raden er skjult);
     // kortene gater selv visningen på settings.showLoadManager.
     const lm = useMemo(() => (charger ? findLoadManager(devices, charger, settings) : null), [devices, charger, settings]);
-    const lmAction = useLoadManagerAction(api, charger, lm);
+    // «Lad nå»: overstyringen alene endrer ikke strømmen, så laderen settes til 25 A i samme slengen
+    const lmAction = useLoadManagerAction(api, lm, charger
+        ? () => api.setCapability(charger.id, 'available_current_limit', CHARGER_PRESETS[CHARGER_PRESETS.length - 1])
+        : null);
 
     const vehicles = useMemo(() => buildVehicleList(devices, settings), [devices, settings]);
     const chargingVehicle = useMemo(() => (charger ? findChargingVehicle(devices, charger, settings) : null), [devices, charger, settings]);

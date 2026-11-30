@@ -4,7 +4,9 @@ import { useHomey } from '../../context/HomeyContext';
 import useIsMobile from '../../hooks/useIsMobile';
 import { findChargingVehicle, vehicleSummary, allVehicles, formatClock, formatUntil, locationText } from '../../services/vehicle';
 import { meterReadings } from '../../services/climate';
-import { findLoadManager, OVERRIDE_UNLESS_CRITICAL, OVERRIDE_LABEL, loadManagerRowText, chargePlanOf, chargingNowEstimate, clockText, durationText } from '../../services/load-manager';
+import { findLoadManager, OVERRIDE_LABEL, loadManagerRowText, overrideRowText, chargePlanOf, chargingNowEstimate, clockText, durationText } from '../../services/load-manager';
+import useLoadManagerAction from '../../hooks/useLoadManagerAction';
+import OverrideChooser from '../OverrideChooser';
 import DeviceImage from '../DeviceImage';
 
 // Zaptec mode values → norsk statustekst + stil
@@ -206,30 +208,15 @@ const EVChargerTile = ({ tile, device, expanded }) => {
 
     // ── Strømstyring (HA-integrasjonen som styrer laderen etter tariff) ────
     const lm = isHA && settings.showLoadManager !== false ? findLoadManager(devices, device, settings) : null;
-    const [lmBusy, setLmBusy] = useState(false);
-    const [lmOptimistic, setLmOptimistic] = useState(null); // 'auto' | override-verdi, til HA bekrefter (maks 15 s)
-    const lmOverride = (lmOptimistic != null && lm?.override !== lmOptimistic) ? lmOptimistic : lm?.override;
-    const lmOverrideActive = !!lmOverride && lmOverride !== 'auto';
-
     // «Lad nå»: overstyr Strømstyring OG sett full strøm (overstyringen alene endrer ikke strømmen).
+    // Trykket åpner valget mellom variantene (til tariffendring / unntatt kritisk, OverrideChooser).
     // «Tilbake til automatikk»: integrasjonen re-appliserer tariff-grunnivået selv (dagnivå 6 A på
-    // dagtid, smartladingens mål om natten). NB: smartladingen kjører også under overstyringen.
-    const setLoadManagerOverride = async (mode, e) => {
-        e?.stopPropagation();
-        if (!lm || lmBusy) return;
-        setLmBusy(true);
-        setLmOptimistic(mode);
-        try {
-            await api.setCapability(lm.overrideEntityId, 'select', mode);
-            if (mode !== 'auto') await api.setCapability(device.id, 'available_current_limit', CURRENT_PRESETS[CURRENT_PRESETS.length - 1]);
-        } catch (err) {
-            console.error('Failed to set load manager override', err);
-            setLmOptimistic(null);
-        } finally {
-            setLmBusy(false);
-            setTimeout(() => setLmOptimistic(null), 15000);
-        }
-    };
+    // dagtid, smartladingens mål om natten).
+    const fullCurrent = CURRENT_PRESETS[CURRENT_PRESETS.length - 1];
+    const lmAction = useLoadManagerAction(api, lm, () => api.setCapability(device.id, 'available_current_limit', fullCurrent));
+    const lmOverride = lmAction.override;
+    const lmOverrideActive = lmAction.active;
+    const [lmChoosing, setLmChoosing] = useState(false);
 
     // Bilens egen status (brukes i kortet); laderens status er hovedstatus
     const carStateText = car?.stateInfo?.text || (car?.cableConnected ? 'Tilkoblet' : '');
@@ -350,23 +337,30 @@ const EVChargerTile = ({ tile, device, expanded }) => {
                                     <span className="evc-lm-badge">{OVERRIDE_LABEL[lmOverride] || lmOverride}</span>
                                 </div>
                                 <div className="evc-lm-sub">
-                                    {lmOverrideActive
-                                        ? (lm.critical
-                                            ? 'Kritisk kapasitet – Strømstyring reduserer laderen likevel.'
-                                            : 'Laderen er fredet fra tariffplanen og vanlige reduksjoner.')
-                                        : loadManagerRowText(lm)}
+                                    {lmOverrideActive ? overrideRowText(lm, lmOverride) : loadManagerRowText(lm)}
                                 </div>
                             </div>
                             <button
                                 type="button"
                                 className={`evc-lm-btn${lmOverrideActive ? ' is-override' : ''}`}
-                                disabled={lmBusy}
-                                onClick={(e) => setLoadManagerOverride(lmOverrideActive ? 'auto' : OVERRIDE_UNLESS_CRITICAL, e)}
+                                disabled={lmAction.busy}
+                                aria-expanded={lmOverrideActive ? undefined : lmChoosing}
+                                onClick={(e) => { e.stopPropagation(); if (lmOverrideActive) lmAction.set('auto'); else setLmChoosing(c => !c); }}
                             >
                                 <Zap size={16} />
                                 {lmOverrideActive ? 'Tilbake til automatikk' : 'Lad nå'}
                             </button>
                         </div>
+                    )}
+                    {lm && lmChoosing && !lmOverrideActive && (
+                        <OverrideChooser
+                            lm={lm}
+                            title="Lad nå – hvor lenge?"
+                            intro={`Setter laderen på ${fullCurrent} A med en gang.`}
+                            busy={lmAction.busy}
+                            onPick={(mode) => { setLmChoosing(false); lmAction.set(mode); }}
+                            onCancel={() => setLmChoosing(false)}
+                        />
                     )}
 
                     {/* Bilen som lader */}

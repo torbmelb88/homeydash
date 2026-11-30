@@ -726,3 +726,11 @@
 
 /* Gruppe uten etikett (statistikk rett under batteriet) */
 .climate-group > label:empty { display: none; }
+
+/* Strømstyring-raden + valget som åpnes av «Lad nå» */
+.vp-lm-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+}
