@@ -8,6 +8,11 @@
 import { durationText, isOverrideActive, untilTariffText, OVERRIDE_UNTIL_TARIFF, OVERRIDE_UNLESS_CRITICAL } from './load-manager';
 
 export const HEAT_TIGHT_MIN = 15;
+// Så nær målet regner integrasjonen selv tanken som varm (SMART_HEAT_IDLE_BAND i const.py). En
+// tank som er innenfor dette ved fristen er i praksis klar – det skal ikke varsles som en bom.
+export const HEAT_NEAR_DEG = 4;
+// Under denne effekten varmer ikke berederen (samme grense som integrasjonen bruker)
+const HEAT_IDLE_WATTS = 100;
 
 // «1250w» → 1250, «3 kW» → 3000, «Off» → 0
 export const levelWatts = (level) => {
@@ -44,8 +49,16 @@ export function heatPlanOf(heat, levels = [], actualLevel = null) {
         .filter(l => levelWatts(l) > 0)
         .sort((a, b) => levelWatts(a) - levelWatts(b));
     const marginMin = Math.round((heat.deadlineHours - heat.hours) * 60);
-    const late = heat.makesDeadline === false || marginMin < 0;
-    const tone = late ? 'late' : marginMin < HEAT_TIGHT_MIN ? 'tight' : 'ok';
+    // `overdue` = ferdig etter fristen. Det er bare en bom (`late`) når tanken da mangler mer enn
+    // noen få grader; en liten etterfylling rett før fristen (termostaten slår inn på 67° kl.
+    // 04:48, ferdig 05:03) er `near`: fortsatt etter fristen, men tanken er i praksis klar.
+    const overdue = heat.makesDeadline === false || marginMin < 0;
+    const tempAtDeadline = overdue && heat.temp != null && heat.need != null
+        ? heat.temp + heat.need * heat.deadlineHours / heat.hours : null;
+    const shortfall = tempAtDeadline != null && heat.target != null ? Math.max(0, heat.target - tempAtDeadline) : null;
+    const near = overdue && shortfall != null && shortfall <= HEAT_NEAR_DEG;
+    const late = overdue && !near;
+    const tone = late ? 'late' : near || marginMin < HEAT_TIGHT_MIN ? 'tight' : 'ok';
     // Litt luft til høyre så fristmerket ikke klistres i kanten
     const axis = Math.max(heat.deadlineHours, heat.hours) * 1.04;
     const pct = (h) => Math.max(0, Math.min(100, (h / axis) * 100));
@@ -75,6 +88,9 @@ export function heatPlanOf(heat, levels = [], actualLevel = null) {
     return {
         tone,
         late,
+        near,
+        overdue,
+        shortfall,
         marginMin,
         rows,
         deadlinePct: pct(heat.deadlineHours),
@@ -85,17 +101,18 @@ export function heatPlanOf(heat, levels = [], actualLevel = null) {
         need: heat.need,
         temp: heat.temp,
         target: heat.target,
-        // Rekker den ikke: hvor varm tanken er ved fristen, og når buffertimen (frist + 1 t) slutter
-        tempAtDeadline: late && heat.temp != null && heat.need != null ? heat.temp + heat.need * heat.deadlineHours / heat.hours : null,
+        // Ferdig etter fristen: hvor varm tanken er ved fristen, og når buffertimen (frist + 1 t) slutter
+        tempAtDeadline,
         bufferEnd: heat.readyClock ? shiftClock(heat.readyClock, 60) : '',
         throttledTo: actualLevel != null && actualLevel !== heat.level ? levelText(actualLevel) : null,
     };
 }
 
 export const heatVerdictText = (plan) => (
-    plan.tone === 'late' ? `Rekker ikke ${plan.readyClock}`
-        : plan.tone === 'tight' ? `Knapp margin til ${plan.readyClock}`
-            : `Rekker ${plan.readyClock}`);
+    plan.late ? `Rekker ikke ${plan.readyClock}`
+        : plan.near ? `Nesten klar ${plan.readyClock}`
+            : plan.tone === 'tight' ? `Knapp margin til ${plan.readyClock}`
+                : `Rekker ${plan.readyClock}`);
 
 const kwhText = (v) => `${Number(v).toFixed(1).replace('.', ',')} kWh`;
 export const fillsText = (n, kwh) => `${n === 1 ? '1 fylling' : `${n} fyllinger`}${kwh > 0 ? ` · ${kwhText(kwh)}` : ''}`;
@@ -194,6 +211,19 @@ export function smartHeatView(device, lm) {
     }
 
     if (heat.kind === 'plan') {
+        // Regnestykket er opptil 5 min gammelt, mens temperatur og effekt er ferske. Har tanken
+        // nådd målet, eller er den nær målet uten at berederen trekker strøm (termostaten er
+        // fornøyd), er planen utdatert: neste omregning gir «varm». Vis det med en gang, ellers
+        // står «Rekker ikke 05:00 · 0,6° igjen» over en tank på 70,2° i standby (1/12-2026).
+        const power = caps.measure_power?.value;
+        const reached = heat.target != null && liveTemp != null && liveTemp >= heat.target;
+        const resting = heat.target != null && liveTemp != null && heat.target - liveTemp <= HEAT_NEAR_DEG
+            && power != null && power <= HEAT_IDLE_WATTS && !(lm.stepsReduced > 0);
+        if (reached || resting || (heat.need != null && heat.need <= 0)) {
+            return status('warm', 'ok', 'Varm', reached || !resting
+                ? `Tanken har nådd målet på ${tempText(heat.target, 0)}.`
+                : 'Tanken er nær målet, og berederen varmer ikke nå.');
+        }
         const throttled = lm.stepsReduced > 0 && actual != null && actual !== heat.level;
         const plan = heatPlanOf(heat, levels, throttled ? actual : null);
         if (plan) return { ...base, kind: 'plan', tone: plan.tone, plan };

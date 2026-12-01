@@ -953,6 +953,11 @@
 .climate-sh-row.is-chosen .climate-sh-track b { background: var(--color-text-primary); }
 .climate-sh-row.is-late .climate-sh-track b { background: var(--sh-late); }
 
+/* Ferdig like etter fristen, men tanken er i praksis klar: oransje i stedet for rødt */
+.climate-sh-row.is-near .climate-sh-time { color: var(--sh-tight); }
+.climate-sh-row.is-near .climate-sh-track i.is-over { background: var(--sh-tight); }
+.climate-sh-row.is-near .climate-sh-track b { background: var(--sh-tight); }
+
 .climate-sh-axis {
     position: relative;
     height: 1.1rem;

@@ -147,14 +147,17 @@ export default function SmartHeat({ device, lm }) {
         );
     }
 
-    const late = plan.late;
-    const VerdictIcon = late ? AlertTriangle : Check;
+    // `late` = bom på fristen (rødt). `near` = ferdig like etter fristen, men tanken er da bare
+    // noen få grader under målet: tegnes som forbi fristen (`overdue`), uten alarm.
+    const { late, near, overdue } = plan;
+    const VerdictIcon = late ? AlertTriangle : near ? Clock : Check;
     const verdict = heatVerdictText(plan);
+    const overText = durationText(Math.abs(plan.marginMin));
     const stats = [
         { label: `Gjenstår${plan.temp != null && plan.target != null ? ` · ${heatTempText(plan.temp)} → ${heatTempText(plan.target, 0)}` : ''}`, value: plan.need != null ? heatTempText(plan.need) : null },
         { label: `Varmetid · ${plan.chosenLabel}`, value: durationText(plan.hours * 60) },
         { label: 'Anslått ferdig', value: plan.doneClock ? `≈ ${plan.doneClock}` : null, tone: late ? 'late' : null },
-        { label: 'Margin til frist', value: late ? `${durationText(plan.marginMin)} for sent` : durationText(plan.marginMin), tone: plan.tone !== 'ok' ? plan.tone : null },
+        { label: 'Margin til frist', value: late ? `${overText} for sent` : near ? `${overText} etter fristen` : durationText(plan.marginMin), tone: plan.tone !== 'ok' ? plan.tone : null },
     ].filter(i => i.value);
 
     return wrap(
@@ -166,7 +169,7 @@ export default function SmartHeat({ device, lm }) {
 
             <div className="climate-sh-rows" role="img" aria-label={`${verdict}. Valgt trinn ${plan.chosenLabel}${plan.doneClock ? `, anslått ferdig ${plan.doneClock}` : ''}, frist ${plan.readyClock}.`}>
                 {plan.rows.map(r => (
-                    <div key={r.level} className={`climate-sh-row${r.chosen ? ' is-chosen' : ''}${r.slow ? ' is-slow' : ''}${r.chosen && late ? ' is-late' : ''}`}>
+                    <div key={r.level} className={`climate-sh-row${r.chosen ? ' is-chosen' : ''}${r.slow ? ' is-slow' : ''}${r.chosen && late ? ' is-late' : ''}${r.chosen && near ? ' is-near' : ''}`}>
                         <div className="climate-sh-row-head">
                             <span className="climate-sh-step">
                                 {r.label}
@@ -177,8 +180,8 @@ export default function SmartHeat({ device, lm }) {
                         </div>
                         <div className="climate-sh-track">
                             <i className="is-bar" style={{ width: `${r.slow ? 100 : r.chosen ? Math.min(r.endPct, plan.deadlinePct) : r.endPct}%` }} />
-                            {r.chosen && !late && <i className={`is-margin is-${plan.tone}`} style={{ left: `${r.endPct}%`, width: `${Math.max(0, plan.deadlinePct - r.endPct)}%` }} />}
-                            {r.chosen && late && <i className="is-over" style={{ left: `${plan.deadlinePct}%`, width: `${Math.max(0, r.endPct - plan.deadlinePct)}%` }} />}
+                            {r.chosen && !overdue && <i className={`is-margin is-${plan.tone}`} style={{ left: `${r.endPct}%`, width: `${Math.max(0, plan.deadlinePct - r.endPct)}%` }} />}
+                            {r.chosen && overdue && <i className="is-over" style={{ left: `${plan.deadlinePct}%`, width: `${Math.max(0, r.endPct - plan.deadlinePct)}%` }} />}
                             <b style={{ left: `${plan.deadlinePct}%` }} />
                         </div>
                     </div>
@@ -196,6 +199,14 @@ export default function SmartHeat({ device, lm }) {
                         Rekker ikke {plan.target != null ? heatTempText(plan.target, 0) : 'målet'} til {plan.readyClock} selv på full effekt.
                         {plan.tempAtDeadline != null && ` Tanken er ca. ${heatTempText(plan.tempAtDeadline, 0)} kl. ${plan.readyClock},`}
                         {plan.tempAtDeadline != null ? ' og oppvarmingen' : ' Oppvarmingen'} fortsetter på full effekt i buffertimen{plan.bufferEnd ? ` til ${plan.bufferEnd}` : ''}.
+                    </span>
+                </div>
+            ) : near ? (
+                <div className="climate-sh-banner is-tight" data-testid="smart-heat-near">
+                    <Clock size={17} />
+                    <span>
+                        Tanken er ca. {heatTempText(plan.tempAtDeadline)} kl. {plan.readyClock}, {heatTempText(plan.shortfall)} under målet.
+                        {' '}Berederen varmer videre{plan.doneClock ? ` og er ferdig ≈ ${plan.doneClock}` : ''}.
                     </span>
                 </div>
             ) : plan.throttledTo && (
