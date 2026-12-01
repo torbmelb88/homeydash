@@ -201,8 +201,11 @@ export function smartHeatView(device, lm) {
     const ready = heat.readyClock || 'fristen';
     switch (heat.kind) {
         case 'warm':
-            return status('warm', 'ok', 'Varm – venter på lavt trinn',
-                `Tanken er nær målet og elementet har slått seg av. Berederen står parkert på ${levelText(heat.level)}, så neste småpåfyll blir skånsomt.`);
+            // Integrasjonen holder laveste trinn så lenge tanken er varm og natt-nivået gjelder
+            // (regelen står foran buffertimen), altså til tariffen skifter. Trinnet står i
+            // «Trinn nå» rett under, så teksten gjentar det ikke.
+            return status('warm', 'ok', 'Varm',
+                'Tanken er nær målet. Berederen er innstilt på laveste effekt for å holde tanken varm frem til tariffendring.');
         case 'buffer':
             return status('buffer', 'warn', 'Buffertimen – full effekt',
                 `Tanken ble ikke ferdig til ${ready}. Berederen varmer på full effekt${heat.readyClock ? ` fram til ${shiftClock(heat.readyClock, 60)}` : ''}.`);
