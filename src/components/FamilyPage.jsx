@@ -11,6 +11,7 @@ import * as todoistApi from '../services/todoist-api';
 import { useHomey } from '../context/HomeyContext';
 import { storage } from '../services/storage';
 import { ECONOMY_ENTITY_PREFIX } from '../services/ha-entities';
+import FamilyShoppingApp from './FamilyShoppingApp';
 import '../styles/family-page.css';
 
 // Credentials and settings stored separately from pages array so they sync
@@ -1211,6 +1212,7 @@ function FamilySettingsModal({ page, onClose, onSave }) {
   const [todoProjectId, setTodoProjectId] = useState(fs.todoProjectId || '');
   const [shoppingProjectId, setShoppingProjectId] = useState(fs.shoppingProjectId || '');
   const [showShopping, setShowShopping] = useState(fs.showShopping || false);
+  const [shoppingAppUrl, setShoppingAppUrl] = useState(fs.shoppingAppUrl || '');
   const [todoLayout, setTodoLayout] = useState(fs.todoLayout || 'stacked');
   const [todoColumnsCount, setTodoColumnsCount] = useState(fs.todoColumnsCount || '');
   const [sectionWidths, setSectionWidths] = useState({ todo: 1, calendar: 1.4, shopping: 1, ...fs.sectionWidths });
@@ -1289,6 +1291,7 @@ function FamilySettingsModal({ page, onClose, onSave }) {
       todoProjectId,
       shoppingProjectId,
       showShopping,
+      shoppingAppUrl: shoppingAppUrl.trim(),
       todoLayout,
       todoColumnsCount,
       sectionWidths,
@@ -1399,13 +1402,28 @@ function FamilySettingsModal({ page, onClose, onSave }) {
               </div>
 
               <div className="form-group">
+                <label>Handleliste-app</label>
+                <input
+                  type="url"
+                  className="fp-input"
+                  value={shoppingAppUrl}
+                  onChange={e => setShoppingAppUrl(e.target.value)}
+                  placeholder="https://…"
+                />
+                <p style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)', marginTop: 4 }}>
+                  Adressen til handleliste-appen. Gir en «Handleliste»-knapp nederst på tavla som åpner appen i et vindu.
+                  Hver skjerm logger inn én gang inne i vinduet. La feltet stå tomt for å skjule knappen.
+                </p>
+              </div>
+
+              <div className="form-group">
                 <label className="fp-checkbox-label">
                   <input
                     type="checkbox"
                     checked={showShopping}
                     onChange={e => setShowShopping(e.target.checked)}
                   />
-                  Vis handleliste-kolonnen
+                  Vis handleliste-kolonnen (Todoist)
                 </label>
               </div>
 
@@ -2094,6 +2112,7 @@ export default function FamilyPage({ page }) {
       )}
 
       <CornerClock />
+      {settings?.shoppingAppUrl && <FamilyShoppingApp url={settings.shoppingAppUrl} disabled={isEditMode} />}
       <WasteBanner devices={devices} onClick={() => !isEditMode && setExpanded('waste')} />
       <EconomyBanner devices={devices} selectedIds={settings?.economySensorIds} />
       <ApplianceBanner devices={devices} />
