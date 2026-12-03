@@ -1213,6 +1213,8 @@ function FamilySettingsModal({ page, onClose, onSave }) {
   const [shoppingProjectId, setShoppingProjectId] = useState(fs.shoppingProjectId || '');
   const [showShopping, setShowShopping] = useState(fs.showShopping || false);
   const [shoppingAppUrl, setShoppingAppUrl] = useState(fs.shoppingAppUrl || '');
+  const [shoppingAppEmail, setShoppingAppEmail] = useState(fs.shoppingAppEmail || '');
+  const [shoppingAppPassword, setShoppingAppPassword] = useState(fs.shoppingAppPassword || '');
   const [todoLayout, setTodoLayout] = useState(fs.todoLayout || 'stacked');
   const [todoColumnsCount, setTodoColumnsCount] = useState(fs.todoColumnsCount || '');
   const [sectionWidths, setSectionWidths] = useState({ todo: 1, calendar: 1.4, shopping: 1, ...fs.sectionWidths });
@@ -1292,6 +1294,8 @@ function FamilySettingsModal({ page, onClose, onSave }) {
       shoppingProjectId,
       showShopping,
       shoppingAppUrl: shoppingAppUrl.trim(),
+      shoppingAppEmail: shoppingAppEmail.trim(),
+      shoppingAppPassword,
       todoLayout,
       todoColumnsCount,
       sectionWidths,
@@ -1412,7 +1416,29 @@ function FamilySettingsModal({ page, onClose, onSave }) {
                 />
                 <p style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)', marginTop: 4 }}>
                   Adressen til handleliste-appen. Gir en «Handleliste»-knapp nederst på tavla som åpner appen i et vindu.
-                  Hver skjerm logger inn én gang inne i vinduet. La feltet stå tomt for å skjule knappen.
+                  La feltet stå tomt for å skjule knappen.
+                </p>
+                <div style={{ display: 'flex', gap: 8, marginTop: 10 }}>
+                  <input
+                    type="email"
+                    className="fp-input"
+                    value={shoppingAppEmail}
+                    onChange={e => setShoppingAppEmail(e.target.value)}
+                    placeholder="E-post for tavla"
+                    autoComplete="off"
+                  />
+                  <input
+                    type="password"
+                    className="fp-input"
+                    value={shoppingAppPassword}
+                    onChange={e => setShoppingAppPassword(e.target.value)}
+                    placeholder="Passord"
+                    autoComplete="new-password"
+                  />
+                </div>
+                <p style={{ fontSize: '0.78rem', color: 'var(--color-text-secondary)', marginTop: 4 }}>
+                  Valgfritt: en konto i handleliste-appen som tavla logger seg inn med selv. Trengs der
+                  nettleseren ikke husker innloggingen (Fully Kiosk). Bruk helst en egen konto for tavla.
                 </p>
               </div>
 
@@ -2112,7 +2138,7 @@ export default function FamilyPage({ page }) {
       )}
 
       <CornerClock />
-      {settings?.shoppingAppUrl && <FamilyShoppingApp url={settings.shoppingAppUrl} disabled={isEditMode} />}
+      {settings?.shoppingAppUrl && <FamilyShoppingApp url={settings.shoppingAppUrl} email={settings.shoppingAppEmail} password={settings.shoppingAppPassword} disabled={isEditMode} />}
       <WasteBanner devices={devices} onClick={() => !isEditMode && setExpanded('waste')} />
       <EconomyBanner devices={devices} selectedIds={settings?.economySensorIds} />
       <ApplianceBanner devices={devices} />

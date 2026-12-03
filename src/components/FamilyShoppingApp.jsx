@@ -8,7 +8,11 @@ import { ShoppingCart, X } from 'lucide-react';
  * tavledrakten, skjuler sin egen overskrift og melder antall varer hit med postMessage.
  *
  * Ramma lastes med en gang og ligger skjult til knappen trykkes. Da er tallet på knappen alltid
- * ferskt, og vinduet åpner uten ventetid. Innloggingen skjer inne i ramma, én gang per skjerm.
+ * ferskt, og vinduet åpner uten ventetid.
+ *
+ * Innlogging: Fully Kiosk husker ikke innloggingen til en side i en ramme, så appen ber om den
+ * hver gang den starter uten bruker (`login-needed`). Er e-post og passord fylt inn i
+ * innstillingene, sendes de til ramma, og appen logger seg inn selv. Ellers logger man inn i vinduet.
  */
 
 function embedUrl(url) {
@@ -21,18 +25,25 @@ function embedUrl(url) {
   }
 }
 
-export default function FamilyShoppingApp({ url, disabled }) {
+export default function FamilyShoppingApp({ url, email, password, disabled }) {
   const [open, setOpen] = useState(false);
   const [remaining, setRemaining] = useState(null); // null = appen har ikke meldt seg (f.eks. ikke innlogget)
   const frameRef = useRef(null);
   const target = useMemo(() => embedUrl(url), [url]);
   const origin = target?.origin;
+  const loginRef = useRef(null);
+  useEffect(() => {
+    loginRef.current = email && password ? { email, password } : null;
+  }, [email, password]);
 
   useEffect(() => {
     if (!origin) return;
     const onMessage = (event) => {
       if (event.origin !== origin || event.data?.source !== 'handleliste') return;
       if (event.data.type === 'status' && Number.isFinite(event.data.remaining)) setRemaining(event.data.remaining);
+      if (event.data.type === 'login-needed' && loginRef.current) {
+        event.source?.postMessage({ source: 'homeydash', type: 'login', ...loginRef.current }, origin);
+      }
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
