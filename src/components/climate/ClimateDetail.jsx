@@ -5,6 +5,7 @@ import MiniPowerGraph from '../TileContent/MiniPowerGraph';
 import { ClimateBadge } from './ClimateCard';
 import SmartHeat from './SmartHeat';
 import FloorSection from './FloorSection';
+import VentDetail from './VentDetail';
 import { modeIcon } from './climateIcons';
 import {
     CLIMATE_KINDS, MODE_LABELS, climateStatus, formatPower, formatTemp, keyOf, kindOf, limitsOf, meterReadings, modesOf, optionLabel, optionsOf, powerCapOf,
@@ -56,7 +57,7 @@ export default function ClimateDetail({ device, devices, meter, lm, floorSensors
     const caps = device.capabilitiesObj || {};
     const mode = ctl.capOf(device, 'thermostat_mode');
     const target = ctl.targetOf(device);
-    const status = climateStatus(device, { mode, target, meter });
+    const status = climateStatus(device, { mode, target, meter, capOf: ctl.capOf });
     const { min, max, step } = limitsOf(device, settings);
     const powerCap = powerCapOf(device, meter);
     const power = powerCap?.value;
@@ -70,6 +71,8 @@ export default function ClimateDetail({ device, devices, meter, lm, floorSensors
         return parts.length ? parts.join(' · ') : null;
     };
     const kindLabel = CLIMATE_KINDS.find(k => k.kind === kind)?.single;
+    // Ventilasjon: produsent og modell i undertittelen («Ventilasjon · Arida Venti 160»)
+    const modelLabel = kind === 'vent' ? [device.product?.manufacturer, device.product?.model].filter(Boolean).join(' ') : null;
 
     // Puls-knapp for display på pumpa: kort «Sendt», aldri på/av-status (HA vet ikke)
     const [pulseSent, setPulseSent] = useState(false);
@@ -97,11 +100,13 @@ export default function ClimateDetail({ device, devices, meter, lm, floorSensors
             <ClimateBadge device={device} status={status} mode={mode} large imageChoice={settings.productImages?.[keyOf(device)]} />
             <div className="climate-detail-title">
                 <strong>{name}</strong>
-                <span>{[kindLabel, device.zoneName !== name ? device.zoneName : null].filter(Boolean).join(' · ')}</span>
+                <span>{[kindLabel, modelLabel, device.zoneName !== name ? device.zoneName : null].filter(Boolean).join(' · ')}</span>
             </div>
             <button type="button" className="climate-close" onClick={onClose} aria-label="Lukk"><X size={20} /></button>
         </div>
     );
+
+    if (kind === 'vent') return <>{header}<VentDetail device={device} ctl={ctl} status={status} /></>;
 
     if (kind === 'wh') {
         const fill = caps.fill_level?.value;

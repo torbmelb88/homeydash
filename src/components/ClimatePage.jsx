@@ -71,7 +71,8 @@ export default function ClimatePage({ page }) {
     }, [isEditMode, currentPage, page.id]);
 
     // Oppsummering: «3 varmer · 1 kjøler · 1 av»
-    const statuses = all.map(d => climateStatus(d, { mode: ctl.capOf(d, 'thermostat_mode'), target: ctl.targetOf(d), meter: meters[d.id] }));
+    // Ventilasjon holdes utenfor – den verken varmer eller kjøler
+    const statuses = all.filter(d => kindOf(d) !== 'vent').map(d => climateStatus(d, { mode: ctl.capOf(d, 'thermostat_mode'), target: ctl.targetOf(d), meter: meters[d.id] }));
     const heating = statuses.filter(s => s.active && s.tone === 'heat').length;
     const cooling = statuses.filter(s => s.active && s.tone === 'cool').length;
     const off = statuses.filter(s => s.off).length;
@@ -116,7 +117,7 @@ export default function ClimatePage({ page }) {
                         {all.length === 0 ? (
                             <div className="light-panel-empty" style={{ minHeight: 200 }}>
                                 <Thermometer size={28} style={{ opacity: 0.5 }} />
-                                <span>Fant ingen varmepumper, termostater eller beredere</span>
+                                <span>Fant ingen varmepumper, termostater, vifter eller beredere</span>
                             </div>
                         ) : sections.map(s => (
                             <section key={s.kind} className="climate-section">
@@ -242,7 +243,7 @@ function ClimateDevicesSettings({ settings, devices, onChange }) {
                                         placeholder={`Eget navn (${defaultNameOf(d)})`}
                                         style={{ flex: '1 1 160px', minWidth: 0, padding: '6px 8px', borderRadius: 6, border: '1px solid var(--color-border)', background: 'var(--color-bg-secondary)', color: 'var(--color-text-primary)' }}
                                     />
-                                    {s.kind !== 'wh' && (
+                                    {s.kind !== 'wh' && s.kind !== 'vent' && (
                                         <select
                                             className="select-input"
                                             value={settings.steps?.[key] || ''}
@@ -254,7 +255,7 @@ function ClimateDevicesSettings({ settings, devices, onChange }) {
                                             <option value="1">Trinn: 1°</option>
                                         </select>
                                     )}
-                                    {s.kind !== 'wh' && (
+                                    {s.kind !== 'wh' && s.kind !== 'vent' && (
                                         <select
                                             className="select-input"
                                             style={{ flex: '1 1 100%', minWidth: 0 }}
@@ -301,7 +302,7 @@ function ClimatePageSettingsModal({ settings, devices, onClose, onSave }) {
                     {tab === 'devices' && (
                         <>
                             <p className="hint" style={{ marginTop: 0 }}>
-                                Siden finner selv alle varmepumper, termostater og beredere. Fjern haken for å skjule en enhet.
+                                Siden finner selv alle varmepumper, termostater, vifter og beredere. Fjern haken for å skjule en enhet.
                             </p>
                             <ClimateDevicesSettings devices={devices} settings={local} onChange={handleChange} />
                         </>

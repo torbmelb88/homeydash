@@ -1340,3 +1340,318 @@
 }
 
 .climate-fs.is-heating .climate-fs-cable { stroke: var(--climate-heat); }
+
+/* ── Ventilasjon (kind 'vent': VentDetail.jsx + kortet) ───────────────────────────────────── */
+:root {
+    --climate-air: #2dd4bf;
+    --climate-air-soft: rgba(45, 212, 191, 0.16);
+}
+
+.climate-badge.tone-air {
+    color: var(--climate-air);
+    border-color: rgba(45, 212, 191, 0.4);
+    background: transparent;
+}
+
+.climate-badge.tone-air.is-active {
+    background: var(--climate-air-soft);
+    border-color: transparent;
+    box-shadow: 0 0 14px rgba(45, 212, 191, 0.3);
+}
+
+.climate-badge.tone-air.is-boost {
+    color: var(--climate-heat);
+    background: rgba(251, 146, 60, 0.2);
+    box-shadow: 0 0 14px rgba(251, 146, 60, 0.35);
+}
+
+/* Bare vifteikonet snurrer – et produktbilde i merket skal stå stille */
+.climate-badge.tone-air.is-active svg.lucide-fan { animation: vent-spin 6s linear infinite; }
+.climate-badge.tone-air.is-boost svg.lucide-fan { animation-duration: 1.6s; }
+
+@keyframes vent-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .climate-badge.tone-air svg.lucide-fan { animation: none; }
+}
+
+/* Merke med varselprikk (filterbytte/feil). inline-flex: merkets grid-area skal ikke slå inn her */
+.climate-badge-wrap {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+}
+
+.climate-page--compact .climate-badge-wrap,
+.climate-page--wide .climate-badge-wrap { grid-area: badge; }
+
+.climate-badge-dot {
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--color-warning, #f59e0b);
+    color: #1a1205;
+    font-size: 10px;
+    font-weight: 700;
+    font-style: normal;
+    line-height: 15px;
+    text-align: center;
+}
+
+.vent-tone-air { color: var(--climate-air); }
+.vent-tone-boost { color: var(--climate-heat); }
+.vent-co2-ok { color: var(--climate-air); }
+.vent-co2-mid { color: var(--color-warning, #f59e0b); }
+.vent-co2-bad { color: #f87171; }
+.vent-warn { color: var(--color-warning, #f59e0b); }
+
+/* Hastighet: én knapp per trinn med stigende barer */
+.vent-speed {
+    display: flex;
+    gap: 4px;
+    cursor: default;
+}
+
+.vent-speed button {
+    width: 46px;
+    height: 44px;
+    border: 0;
+    border-radius: 13px;
+    background: var(--color-surface-raised);
+    color: var(--color-text-tertiary);
+    font: inherit;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    transition: background 0.12s, transform 0.08s;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+
+.vent-speed button:active { transform: scale(0.94); }
+
+.vent-speed button:focus-visible {
+    outline: 2px solid var(--color-accent-primary);
+    outline-offset: 2px;
+}
+
+.vent-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 18px;
+}
+
+.vent-bars i {
+    width: 5px;
+    min-height: 5px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.16);
+}
+
+.vent-bars i.is-lit { background: currentColor; }
+
+.vent-speed button.is-on {
+    background: var(--climate-air-soft);
+    color: var(--climate-air);
+    box-shadow: inset 0 0 0 1px rgba(45, 212, 191, 0.45);
+}
+
+/* Boost overstyrer trinnet: valgt trinn dempes */
+.vent-speed.is-dim button.is-on {
+    background: var(--color-surface-raised);
+    color: var(--color-text-secondary);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+
+.vent-speed--xl {
+    gap: 10px;
+    align-self: stretch;
+}
+
+.vent-speed--xl button {
+    flex: 1;
+    width: auto;
+    height: 86px;
+    border-radius: 20px;
+    font-size: 0.85rem;
+    font-weight: 500;
+}
+
+.vent-speed--xl .vent-bars { height: 30px; gap: 5px; }
+.vent-speed--xl .vent-bars i { width: 8px; border-radius: 3px; }
+
+.climate-page--compact .climate-card .vent-speed,
+.climate-page--wide .climate-card .vent-speed {
+    flex: 1;
+    background: rgba(0, 0, 0, 0.22);
+    border-radius: 14px;
+    padding: 4px;
+}
+
+.climate-page--compact .climate-card .vent-speed button,
+.climate-page--wide .climate-card .vent-speed button {
+    flex: 1;
+    width: auto;
+    height: 48px;
+}
+
+.vent-hero { align-items: stretch; }
+.vent-hero .climate-hero-label { text-align: center; }
+.vent-power { margin-top: 6px; }
+.vent-power.is-running { background: transparent; color: var(--color-text-secondary); }
+.vent-power:disabled { opacity: 0.4; cursor: default; }
+
+.climate-wide-btn.vent-boost-on {
+    background: rgba(251, 146, 60, 0.2);
+    border-color: rgba(251, 146, 60, 0.5);
+    color: var(--climate-heat);
+}
+
+.vent-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.3);
+    color: #fcd34d;
+    font-size: 0.88rem;
+    line-height: 1.4;
+}
+
+.vent-banner svg { flex-shrink: 0; margin-top: 1px; }
+
+.vent-dirs {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    gap: 8px;
+}
+
+.vent-dirs button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 12px 4px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    background: var(--color-surface-glass);
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: 0.82rem;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.vent-dirs button small {
+    font-size: 0.7rem;
+    color: var(--color-text-tertiary);
+}
+
+.vent-dirs button.is-on {
+    border-color: rgba(45, 212, 191, 0.5);
+    background: var(--climate-air-soft);
+    color: var(--color-text-primary);
+}
+
+.vent-dirs button.is-on svg { color: var(--climate-air); }
+
+/* CO₂-skala: «nå» og grensen på samme linje (ligger inni .climate-toggles) */
+.climate-toggles button { height: auto; min-height: 48px; padding-block: 8px; }
+
+.vent-scale {
+    padding: 14px 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: opacity 0.15s;
+}
+
+.vent-scale.is-off { opacity: 0.45; }
+
+.vent-track {
+    position: relative;
+    height: 10px;
+    margin: 20px 6px 18px;
+    border-radius: 5px;
+    background: linear-gradient(90deg, #2dd4bf 0%, #2dd4bf 22%, #f59e0b 45%, #f87171 80%);
+}
+
+.vent-track em {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    font-style: normal;
+    font-size: 0.72rem;
+    white-space: nowrap;
+}
+
+.vent-now {
+    position: absolute;
+    top: -4px;
+    width: 4px;
+    height: 18px;
+    margin-left: -2px;
+    border-radius: 2px;
+    background: #fff;
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5);
+}
+
+.vent-now em { bottom: 21px; color: var(--color-text-primary); }
+/* Nær venstre kant: teksten skal ikke stikke utenfor */
+.vent-now em { transform: translateX(-12px); left: 0; }
+
+.vent-limit {
+    position: absolute;
+    top: -3px;
+    height: 16px;
+    border-left: 2px dashed var(--color-text-primary);
+    margin-left: -1px;
+}
+
+.vent-limit em { top: 18px; color: var(--color-text-secondary); }
+
+.vent-limit-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.9rem;
+    color: var(--color-text-secondary);
+}
+
+.vent-mini {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.climate-toggles .vent-mini button {
+    width: 40px;
+    height: 40px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 12px;
+    background: var(--color-surface-raised);
+    justify-content: center;
+    font-size: 1.2rem;
+}
+
+.vent-mini button:disabled { opacity: 0.3; cursor: default; }
+
+.vent-mini b {
+    min-width: 82px;
+    text-align: center;
+    color: var(--color-text-primary);
+}
+
+.vent-mini b.is-pending { color: var(--color-accent-primary); }

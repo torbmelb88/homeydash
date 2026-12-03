@@ -1,8 +1,9 @@
 import React from 'react';
-import { Flame, Droplet, Power, Waves, WifiOff, ChevronRight, AlertTriangle } from 'lucide-react';
+import { Flame, Droplet, Power, Waves, WifiOff, ChevronRight, AlertTriangle, Fan } from 'lucide-react';
 import TempStepper from '../TempStepper';
 import { modeIcon } from './climateIcons';
-import { climateStatus, formatPower, formatTemp, keyOf, kindOf, limitsOf, powerCapOf } from '../../services/climate';
+import { climateStatus, co2Tone, formatMinutes, formatPower, formatTemp, keyOf, kindOf, limitsOf, powerCapOf, ventInfo } from '../../services/climate';
+import { VentSpeed } from './VentDetail';
 import { heatCardText, smartHeatView } from '../../services/smart-heat';
 import DeviceImage from '../DeviceImage';
 
@@ -11,6 +12,7 @@ export function ClimateBadge({ device, status, mode, large = false, imageChoice 
     const kind = kindOf(device);
     const icon = status.na ? WifiOff
         : kind === 'wh' ? Droplet
+        : kind === 'vent' ? Fan
         : status.off ? Power
         : kind === 'floor' ? Waves
         : modeIcon(mode);
@@ -21,7 +23,7 @@ export function ClimateBadge({ device, status, mode, large = false, imageChoice 
             slot="best"
             size={large ? 46 : 38}
             badge
-            className={`climate-badge tone-${status.tone} ${status.active ? 'is-active' : ''} ${large ? 'is-large' : ''}`}
+            className={`climate-badge tone-${status.tone} ${status.active ? 'is-active' : ''} ${status.boost ? 'is-boost' : ''} ${large ? 'is-large' : ''}`}
             fallback={React.createElement(icon, { size: large ? 24 : 20, strokeWidth: 1.8 })}
         />
     );
@@ -33,9 +35,10 @@ export default function ClimateCard({ device, meter, lm, floorSensors: floorSens
     const kind = kindOf(device);
     const mode = ctl.capOf(device, 'thermostat_mode');
     const target = ctl.targetOf(device);
-    const status = climateStatus(device, { mode, target, meter });
+    const status = climateStatus(device, { mode, target, meter, capOf: ctl.capOf });
     const { min, max, step } = limitsOf(device, settings);
     const caps = device.capabilitiesObj || {};
+    const vent = kind === 'vent' ? ventInfo(device, ctl.capOf) : null;
     const current = caps.measure_temperature?.value;
     const power = powerCapOf(device, meter)?.value;
 
@@ -46,6 +49,14 @@ export default function ClimateCard({ device, meter, lm, floorSensors: floorSens
 
     let sub;
     if (status.na) sub = 'Utilgjengelig';
+    else if (vent) sub = (
+        <>
+            <span className={vent.on && vent.boost ? 'vent-tone-boost' : ''}>{status.label}</span>
+            {vent.on && vent.remaining != null
+                ? ` · av om ${formatMinutes(vent.remaining)}`
+                : vent.co2 != null && <> · <span className={`vent-co2-${co2Tone(vent.co2)}`}>{Math.round(vent.co2)} ppm</span></>}
+        </>
+    );
     else if (heatText) sub = (
         <>
             {formatTemp(current)}°
@@ -86,6 +97,14 @@ export default function ClimateCard({ device, meter, lm, floorSensors: floorSens
                 )}
             </div>
         );
+    } else if (vent && vent.on) {
+        control = <VentSpeed info={vent} dim={vent.boost} onPick={(l) => ctl.setVentSpeed(device, l.pct)} />;
+    } else if (vent) {
+        control = (
+            <button type="button" className="climate-on-btn" onClick={(e) => { e.stopPropagation(); ctl.setCap(device, 'onoff', true); }}>
+                <Power size={16} /> Slå på
+            </button>
+        );
     } else if (status.off) {
         control = (
             <button type="button" className="climate-on-btn" onClick={(e) => { e.stopPropagation(); ctl.turnOn(device); }}>
@@ -114,7 +133,12 @@ export default function ClimateCard({ device, meter, lm, floorSensors: floorSens
             onClick={onOpen}
             onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen(); } }}
         >
-            <ClimateBadge device={device} status={status} mode={mode} imageChoice={settings.productImages?.[keyOf(device)]} />
+            {vent ? (
+                <span className="climate-badge-wrap">
+                    <ClimateBadge device={device} status={status} mode={mode} imageChoice={settings.productImages?.[keyOf(device)]} />
+                    {(vent.filterAlarm || vent.problem) && !status.na && <i className="climate-badge-dot" title={vent.problem ? 'Feil meldt' : 'Filterbytte'}>!</i>}
+                </span>
+            ) : <ClimateBadge device={device} status={status} mode={mode} imageChoice={settings.productImages?.[keyOf(device)]} />}
             <div className="climate-card-name">
                 <strong>{name}</strong>
                 {floorSensors ? (

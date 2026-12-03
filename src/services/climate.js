@@ -4,6 +4,7 @@
 export const CLIMATE_KINDS = [
     { kind: 'hp', label: 'Varmepumper', single: 'Varmepumpe' },
     { kind: 'floor', label: 'Varmegulv', single: 'Varmegulv' },
+    { kind: 'vent', label: 'Ventilasjon', single: 'Ventilasjon' },
     { kind: 'wh', label: 'Varmtvann', single: 'Varmtvannsbereder' },
 ];
 
@@ -14,8 +15,12 @@ export const keyOf = (d) => d.primaryEntityId || d.entityId || d.id;
 export const isWaterHeater = (d) =>
     d.capabilities?.includes('homey_water_heater') || d.settings?.compositeType === 'water_heater';
 
+// Ventilasjon/vifte (composite med fan-entitet, se ventilation-grenen i hub-mapper)
+export const isVentilation = (d) =>
+    d.capabilities?.includes('homey_ventilation') || d.settings?.compositeType === 'ventilation';
+
 export const isClimateDevice = (d) =>
-    !d._inComposite && (isWaterHeater(d) || !!d.capabilities?.includes('target_temperature'));
+    !d._inComposite && (isWaterHeater(d) || isVentilation(d) || !!d.capabilities?.includes('target_temperature'));
 
 // Fast rekkefølge uansett hva integrasjonen oppgir (Daikin lister heat_cool først)
 const MODE_ORDER = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'];
@@ -29,6 +34,7 @@ export const modesOf = (d) =>
 // Varmepumpe = kan kjøle eller har vifte; alt annet med termostat regnes som varmegulv
 export const kindOf = (d) => {
     if (isWaterHeater(d)) return 'wh';
+    if (isVentilation(d)) return 'vent';
     const modes = modesOf(d);
     if (modes.includes('cool') || d.capabilities?.includes('fan_mode')) return 'hp';
     return 'floor';
@@ -210,7 +216,52 @@ export function meterReadings(devices, d, meter) {
 }
 
 export const isUnavailable = (d) =>
-    d.state === 'unavailable' || d.capabilitiesObj?.thermostat_mode?.value === 'unavailable';
+    d.state === 'unavailable' || d.capabilitiesObj?.thermostat_mode?.value === 'unavailable' ||
+    d.capabilitiesObj?.vent_state?.value === 'unavailable';
+
+// ── Ventilasjon ──────────────────────────────────────────────────────────────────────────────
+// Hastigheten er en prosent i faste trinn (Arida Venti 160: 33/66/100 = tre trinn).
+// capOf = ctl.capOf (optimistiske verdier); uten den leses enheten direkte.
+export const VENT_PRESET_LABELS = { heat_recovery: 'Gjenvinning', fresh: 'Tilluft', extractor: 'Avtrekk' };
+export const VENT_PRESET_HINTS = { heat_recovery: 'veksler inn/ut', fresh: 'frisk luft inn', extractor: 'luft ut' };
+export const ventPresetLabel = (p) => VENT_PRESET_LABELS[p] || optionLabel(String(p ?? '').replace(/_/g, ' '));
+
+const VENT_LEVEL_NAMES = { 1: ['På'], 2: ['Lav', 'Høy'], 3: ['Lav', 'Middels', 'Høy'] };
+
+// CO₂-nivå → fargeklasse (under 800 ppm regnes som god luft)
+export const co2Tone = (ppm) => (ppm == null ? '' : ppm < 800 ? 'ok' : ppm < 1200 ? 'mid' : 'bad');
+
+export function ventInfo(d, capOf) {
+    const get = capOf ? (id) => capOf(d, id) : (id) => d.capabilitiesObj?.[id]?.value;
+    const step = d.capabilitiesOptions?.vent_speed?.step || 100;
+    const count = Math.min(6, Math.max(1, Math.round(100 / step)));
+    const pct = get('vent_speed');
+    const level = pct ? Math.min(count, Math.max(1, Math.round(pct / (100 / count)))) : null;
+    const remaining = d.capabilitiesObj?.vent_time_remaining?.value;
+    return {
+        on: !!get('onoff'),
+        count,
+        level,
+        levels: Array.from({ length: count }, (_, i) => ({
+            n: i + 1,
+            // Samme avrunding som HA (33 / 66 / 100), så bekreftelsen treffer den sendte verdien
+            pct: Math.floor((i + 1) * 100 / count),
+            name: VENT_LEVEL_NAMES[count]?.[i] || `Trinn ${i + 1}`,
+        })),
+        preset: get('vent_preset') ?? null,
+        boost: !!get('vent_boost'),
+        co2: d.capabilitiesObj?.measure_co2?.value ?? null,
+        remaining: remaining > 0 ? remaining : null,
+        filterAlarm: !!d.capabilitiesObj?.alarm_filter?.value,
+        problem: !!d.capabilitiesObj?.alarm_problem?.value,
+    };
+}
+
+// 100 → «1 t 40 min», 45 → «45 min»
+export const formatMinutes = (min) => {
+    const m = Math.round(min);
+    return m >= 60 ? `${Math.floor(m / 60)} t${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`;
+};
 
 // Effekt over dette regnes som «jobber» når enheten ikke oppgir hvac_action (standby ≈ 10–35 W)
 const ACTIVE_POWER_W = 60;
@@ -218,9 +269,16 @@ const ACTIVE_LABEL = { heat: 'Varmer', cool: 'Kjøler', dry: 'Tørker', fan: 'Vi
 
 // Status for merke og tekst. mode/target kan overstyres med optimistiske verdier;
 // meter = tilknyttet strømmåler (se findPowerDevice).
-// → { tone: 'heat'|'cool'|'fan'|'off', active, label, off, na }
-export function climateStatus(d, { mode, target, meter } = {}) {
+// → { tone: 'heat'|'cool'|'fan'|'air'|'off', active, label, off, na }
+// capOf (valgfri) = ctl.capOf, brukes av ventilasjon for optimistisk av/på, boost og retning.
+export function climateStatus(d, { mode, target, meter, capOf } = {}) {
     if (isUnavailable(d)) return { tone: 'off', active: false, label: 'Utilgjengelig', off: false, na: true };
+
+    if (isVentilation(d)) {
+        const v = ventInfo(d, capOf);
+        if (!v.on) return { tone: 'off', active: false, label: 'Av', off: true, na: false };
+        return { tone: 'air', active: true, boost: v.boost, label: v.boost ? 'Boost' : ventPresetLabel(v.preset), off: false, na: false };
+    }
     const caps = d.capabilitiesObj || {};
     const power = powerCapOf(d, meter)?.value;
 

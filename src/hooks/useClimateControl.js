@@ -105,9 +105,17 @@ export default function useClimateControl(api, devices, settings = {}) {
         }
     };
 
+    // Ventilasjon: trinnet sendes som prosent; kommandoen slår også på vifta (fan.turn_on)
+    const setVentSpeed = (d, pct) => {
+        patch(d.id, o => ({ ...o, caps: { ...(o.caps || {}), vent_speed: pct, onoff: true } }));
+        api.setCapability(d.id, 'vent_speed', pct).catch(err => console.error('Kunne ikke sette viftehastighet', err));
+        expire(d.id, 'caps', 'vent_speed');
+        expire(d.id, 'caps', 'onoff');
+    };
+
     // Puls-knapper (f.eks. display på Midea-pumpene): ingen tilstand å holde på
     const press = (d, capId) =>
         api.setCapability(d.id, capId, true).catch(err => console.error(`Kunne ikke trykke ${capId}`, err));
 
-    return { targetOf, isPending, capOf, stepTarget, setCap, setMode, turnOn, press };
+    return { targetOf, isPending, capOf, stepTarget, setCap, setMode, turnOn, press, setVentSpeed };
 }

@@ -406,7 +406,12 @@ export const HomeyProvider = ({ children }) => {
                     await startBluelinkClimate(value);
                     return;
                 }
-                if (capabilityId === 'onoff' || domain === 'switch') {
+                if (domain === 'fan' && capabilityId === 'vent_speed') {
+                    // Ventilasjon: turn_on med percentage setter trinnet og slår på hvis den er av
+                    await hassAPI.callService('fan', 'turn_on', targetEntityId, { percentage: value });
+                } else if (domain === 'fan' && capabilityId === 'vent_preset') {
+                    await hassAPI.callService('fan', 'set_preset_mode', targetEntityId, { preset_mode: value });
+                } else if (capabilityId === 'onoff' || domain === 'switch') {
                     await hassAPI.callService(domain, value ? 'turn_on' : 'turn_off', targetEntityId, {}, cmdTimeout);
                 } else if (domain === 'light' && typeof value === 'boolean') {
                     // Av/på-lys med egen capability-id (f.eks. 3D-printerens chamber_light)
