@@ -14,6 +14,9 @@ import { haId, AIRFRYER } from '../services/ha-entities';
  * Tiden: `number.*_cooking_time` teller selv ned hvert minutt mens airfryeren steker, så
  * tallet er gjenstående tid, og det er det som justeres her.
  *
+ * Utsatt start: status `delayed_start`, nedtellingen står i `sensor.*_delayed_start_remaining`.
+ * Skuffen ute mens den steker: statusen blir stående på `cooking`, `binary_sensor.*_basket` sier fra.
+ *
  * Pause: status `paused` (airfryerens konfig fikk den 4/12-2026). Fortsett = Start-knappen;
  * et nytt trykk på Pause setter den bare i gang i noen sekunder.
  */
@@ -30,6 +33,7 @@ const STATUS_TEXT = {
   done: 'Ferdig',
   standby: 'Står klar',
   door_open: 'Skuffen er åpen',
+  delayed_start: 'Utsatt start',
 };
 
 const ent = (id) => hassAPI.entities?.[haId(id)];
@@ -56,18 +60,26 @@ export function readAirfryer(now = Date.now()) {
   const minutes = num(timeE);
   const paused = status === 'paused';
   const cooking = status === 'cooking';
+  const delayed = status === 'delayed_start';
+  // Medgått tid: airfryerens egen teller, eller tiden siden den begynte å steke når telleren
+  // står på 0 (den største av dem – vår egen starter på nytt etter en pause)
   const since = Date.parse(statusE.last_changed);
+  const sinceMin = Number.isFinite(since) ? Math.max(0, Math.round((now - since) / 60000)) : 0;
   return {
     now,
     status,
     cooking,
     paused,
+    delayed,
+    delayMinutes: delayed ? num(ent(AIRFRYER.delayRemaining)) : null,
+    // Skuffen ute mens den steker: statusen står fortsatt på «cooking»
+    basketOut: (cooking || paused) && ent(AIRFRYER.basket)?.state === 'on',
     active: cooking || paused,
-    visible: cooking || paused,
+    visible: cooking || paused || delayed,
     minutes,
     target: num(tempE),
     current: num(ent(AIRFRYER.temperature)),
-    elapsed: cooking && Number.isFinite(since) ? Math.max(0, Math.round((now - since) / 60000)) : null,
+    elapsed: cooking ? Math.max(num(ent(AIRFRYER.elapsed)) || 0, sinceMin) : null,
     tempMin: tempE?.attributes?.min ?? 40,
     tempMax: tempE?.attributes?.max ?? 220,
     tempStep: tempE?.attributes?.step ?? 5,
@@ -142,11 +154,15 @@ export function AirfryerIcon({ size = 24, strokeWidth = 2 }) {
 export function AirfryerBannerItem({ fryer, onOpen }) {
   const parts = [];
   if (fryer.target != null) parts.push(`${fryer.target}°`);
-  if (fryer.minutes != null) parts.push(`${formatMinutes(fryer.minutes)} igjen`);
+  if (fryer.minutes != null) parts.push(fryer.delayed ? formatMinutes(fryer.minutes) : `${formatMinutes(fryer.minutes)} igjen`);
+  let what = 'steker';
+  if (fryer.delayed) what = fryer.delayMinutes != null ? `starter om ${formatMinutes(fryer.delayMinutes)}` : 'venter på utsatt start';
+  else if (fryer.basketOut) what = '– skuffen er ute';
+  else if (fryer.paused) what = 'er på pause';
   return (
     <button type="button" className="fp-fryer-item" onClick={onOpen} data-testid="fp-fryer-item">
       <AirfryerIcon size={22} />
-      <span className="fp-appliance-banner-name">Airfryeren {fryer.paused ? 'er på pause' : 'steker'}</span>
+      <span className="fp-appliance-banner-name">Airfryeren {what}</span>
       {parts.length > 0 && <span className="fp-appliance-banner-time">{parts.join(' · ')}</span>}
       <span className="fp-fryer-adjust"><SlidersHorizontal size={16} /> Juster</span>
     </button>
@@ -172,7 +188,11 @@ export function AirfryerPopup({ fryer, onClose, onError }) {
   const stepTemp = (d) => temp.set(clamp((temp.value ?? tempMin) + d, tempMin, tempMax));
   const stepTime = (d) => time.set(clamp((time.value ?? 0) + d, 1, timeMax));
 
-  const statusText = paused ? 'På pause' : (STATUS_TEXT[fryer.status] || 'Ikke tilgjengelig');
+  let statusText = STATUS_TEXT[fryer.status] || 'Ikke tilgjengelig';
+  if (fryer.delayed && fryer.delayMinutes != null) statusText = `Starter om ${formatMinutes(fryer.delayMinutes)}`;
+  else if (fryer.basketOut) statusText = 'Skuffen er ute';
+  else if (paused) statusText = 'På pause';
+  const startAt = fryer.delayed && fryer.delayMinutes != null ? fryer.now + fryer.delayMinutes * 60000 : null;
   const running = fryer.active && !paused && time.value != null;
   const total = running ? (fryer.elapsed || 0) + time.value : 0;
   const progress = total > 0 ? Math.round(((fryer.elapsed || 0) / total) * 100) : 0;
@@ -195,8 +215,11 @@ export function AirfryerPopup({ fryer, onClose, onError }) {
         {time.value != null && (
           <div className="fp-fryer-progress">
             <div className="fp-fryer-progress-row">
-              <span className="fp-fryer-remaining">{formatMinutes(time.value)} igjen</span>
+              <span className="fp-fryer-remaining">{formatMinutes(time.value)}{fryer.delayed ? ' steketid' : ' igjen'}</span>
               {running && <span className="fp-fryer-done">ferdig ca. {clock(fryer.now + time.value * 60000)}</span>}
+              {startAt != null && (
+                <span className="fp-fryer-done">starter ca. {clock(startAt)} · ferdig ca. {clock(startAt + time.value * 60000)}</span>
+              )}
             </div>
             {running && (
               <div className="fp-fryer-bar"><div style={{ width: `${progress}%` }} /></div>
@@ -225,7 +248,7 @@ export function AirfryerPopup({ fryer, onClose, onError }) {
           </div>
 
           <div className="fp-fryer-card" data-testid="fp-fryer-time">
-            <div className="fp-fryer-card-label">Tid igjen</div>
+            <div className="fp-fryer-card-label">{fryer.delayed ? 'Steketid' : 'Tid igjen'}</div>
             <div className="fp-fryer-stepper">
               <button type="button" aria-label="Ett minutt mindre" onClick={() => stepTime(-1)} disabled={time.value == null || time.value <= 1}>−</button>
               <div className={`fp-fryer-value${time.pending ? ' is-pending' : ''}`}>

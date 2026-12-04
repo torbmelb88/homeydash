@@ -37,10 +37,13 @@ export const HOUSE_POWER = 'sensor.tech_han_meter_power';
 export const ECONOMY_ENTITY_PREFIX = 'sensor.finance_';
 
 // Airfryeren på Familiesiden (FamilyAirfryer). Tilberedningstiden teller selv ned mens den
-// steker, så den er gjenstående tid; sensoren `_time_remaining` står på 0 og brukes ikke.
+// steker, så den er gjenstående tid.
 export const AIRFRYER = {
     status: 'sensor.kitchen_airfryer_status',
-    temperature: 'sensor.kjokken_airfryer_temperature',
+    temperature: 'sensor.kitchen_airfryer_temperature',
+    elapsed: 'sensor.kitchen_airfryer_elapsed_time',
+    delayRemaining: 'sensor.kitchen_airfryer_delayed_start_remaining',
+    basket: 'binary_sensor.kitchen_airfryer_basket',
     targetTemperature: 'number.kitchen_airfryer_temperature',
     timeLeft: 'number.kitchen_airfryer_cooking_time',
     start: 'button.kitchen_airfryer_start',
