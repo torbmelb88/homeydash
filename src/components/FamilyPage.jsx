@@ -12,6 +12,7 @@ import { useHomey } from '../context/HomeyContext';
 import { storage } from '../services/storage';
 import { ECONOMY_ENTITY_PREFIX } from '../services/ha-entities';
 import FamilyShoppingApp from './FamilyShoppingApp';
+import { readAirfryer, AirfryerBannerItem, AirfryerPopup } from './FamilyAirfryer';
 import '../styles/family-page.css';
 
 // Credentials and settings stored separately from pages array so they sync
@@ -1752,9 +1753,25 @@ function getRunningAppliances(devices) {
   return out;
 }
 
-function ApplianceBanner({ devices }) {
+function ApplianceBanner({ devices, disabled }) {
+  const { showToast } = useHomey();
+  const [fryerOpen, setFryerOpen] = useState(false);
+  // Klokkeslett og «min er gått» skal følge med selv om ingenting endrer seg i huset
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setTick(n => n + 1), 30000);
+    return () => clearInterval(t);
+  }, []);
+
   const running = getRunningAppliances(devices || []);
-  if (!running.length) return null;
+  const fryer = readAirfryer();
+  const showFryer = !!fryer?.visible;
+  // Vinduet blir stående til det lukkes, også om airfryeren blir ferdig imens
+  const popup = fryerOpen && fryer && !disabled
+    ? <AirfryerPopup fryer={fryer} onClose={() => setFryerOpen(false)} onError={msg => showToast?.(msg, 'error')} />
+    : null;
+
+  if (!running.length && !showFryer) return popup;
 
   return (
     <div className="fp-appliance-banner">
@@ -1769,6 +1786,8 @@ function ApplianceBanner({ devices }) {
           </span>
         );
       })}
+      {showFryer && <AirfryerBannerItem fryer={fryer} onOpen={() => !disabled && setFryerOpen(true)} />}
+      {popup}
     </div>
   );
 }
@@ -2141,7 +2160,7 @@ export default function FamilyPage({ page }) {
       {settings?.shoppingAppUrl && <FamilyShoppingApp url={settings.shoppingAppUrl} email={settings.shoppingAppEmail} password={settings.shoppingAppPassword} disabled={isEditMode} />}
       <WasteBanner devices={devices} onClick={() => !isEditMode && setExpanded('waste')} />
       <EconomyBanner devices={devices} selectedIds={settings?.economySensorIds} />
-      <ApplianceBanner devices={devices} />
+      <ApplianceBanner devices={devices} disabled={isEditMode} />
 
       {/* Column layout (shopping hidden unless enabled) */}
       <div className="fp-columns">

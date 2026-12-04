@@ -203,6 +203,315 @@
   opacity: 0.85;
 }
 
+/* ── Airfryeren: trykkbar linje i apparat-banneret + vindu for tid og temperatur ── */
+
+.fp-fryer-item,
+.fp-fryer-popup {
+  --fryer: #8a4f12;            /* oransje fargeblyant */
+  --fryer-fill: #c07822;
+}
+
+.fp-fryer-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px 10px;
+  flex-wrap: wrap;
+  min-height: 46px;
+  padding: 2px 8px 2px 14px;
+  border: 2.5px solid var(--fryer);
+  border-radius: 225px 18px 255px 18px / 18px 255px 18px 225px;
+  background: rgba(192, 120, 34, 0.09);
+  color: var(--fryer);
+  font-family: var(--wb-font);
+  cursor: pointer;
+  transform: rotate(0.3deg);
+  transition: background 0.15s, transform 0.1s;
+}
+
+.fp-fryer-item:hover {
+  background: rgba(192, 120, 34, 0.16);
+}
+
+.fp-fryer-item:active {
+  transform: scale(0.97) rotate(-0.6deg);
+}
+
+.fp-fryer-item .fp-appliance-banner-time {
+  opacity: 1;
+}
+
+.fp-fryer-adjust {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px 2px 12px;
+  border-left: 2px dashed var(--fryer);
+  font-size: 1.3rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fp-fryer-popup {
+  width: min(600px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 22px 28px 24px;
+  background: var(--wb-paper);
+  color: var(--wb-pencil);
+  font-family: var(--wb-font);
+  border: 3px solid var(--wb-pencil-border);
+  border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px;
+  box-shadow: 4px 6px 0 rgba(68, 66, 60, 0.25);
+}
+
+.fp-fryer-popup button {
+  font-family: inherit;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.fp-fryer-popup button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.fp-fryer-popup button:not(:disabled):active {
+  transform: scale(0.95);
+}
+
+.fp-fryer-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.fp-fryer-head-icon {
+  display: flex;
+  color: var(--fryer);
+}
+
+.fp-fryer-head-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.fp-fryer-title {
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.fp-fryer-status {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--fryer);
+}
+
+.fp-fryer-close {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid var(--wb-pencil-border);
+  border-radius: 50%;
+}
+
+.fp-fryer-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fp-fryer-progress-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.fp-fryer-remaining {
+  font-size: 1.9rem;
+  font-weight: 700;
+}
+
+.fp-fryer-done {
+  font-size: 1.45rem;
+  color: var(--wb-pencil-mid);
+}
+
+.fp-fryer-bar {
+  height: 14px;
+  border: 2px solid var(--wb-pencil-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.fp-fryer-bar > div {
+  height: 100%;
+  background: repeating-linear-gradient(115deg, var(--fryer-fill) 0 5px, #d9a05c 5px 8px);
+  transition: width 0.4s;
+}
+
+.fp-fryer-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.fp-fryer-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 14px;
+  border: 2px solid var(--wb-pencil-line);
+  border-radius: 16px;
+}
+
+.fp-fryer-card-label {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: var(--wb-pencil-mid);
+}
+
+.fp-fryer-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.fp-fryer-stepper button {
+  width: 60px;
+  height: 60px;
+  flex-shrink: 0;
+  border: 2.5px solid var(--wb-pencil-border);
+  border-radius: 50%;
+  font-size: 2.5rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.fp-fryer-value {
+  font-size: 3.6rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Ikke bekreftet av airfryeren ennå */
+.fp-fryer-value.is-pending {
+  color: var(--fryer);
+}
+
+.fp-fryer-unit {
+  margin-left: 6px;
+  font-size: 1.6rem;
+  font-weight: 500;
+  color: var(--wb-pencil-mid);
+}
+
+.fp-fryer-scale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  font-size: 1.2rem;
+  color: var(--wb-pencil-mid);
+}
+
+.fp-fryer-scale-bar {
+  flex: 1;
+  height: 8px;
+  border: 1.5px solid var(--wb-pencil-border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.fp-fryer-scale-bar > div {
+  height: 100%;
+  background: var(--wb-red);
+  transition: width 0.2s;
+}
+
+.fp-fryer-chips {
+  display: flex;
+  gap: 8px;
+}
+
+.fp-fryer-chips button {
+  flex: 1;
+  height: 46px;
+  border: 2px solid var(--wb-pencil-border);
+  border-radius: 14px;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.fp-fryer-chips button.is-on {
+  background: rgba(181, 65, 61, 0.16);
+}
+
+.fp-fryer-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.fp-fryer-pause,
+.fp-fryer-ok {
+  height: 56px;
+  flex-shrink: 0;
+  padding: 0 26px;
+  border: 2.5px solid var(--wb-pencil-border);
+  border-radius: 225px 16px 255px 16px / 16px 255px 16px 225px;
+  font-size: 1.75rem;
+  font-weight: 700;
+}
+
+.fp-fryer-popup .fp-fryer-ok {
+  background: var(--wb-pencil);
+  border-color: var(--wb-pencil);
+  color: var(--wb-paper);
+}
+
+.fp-fryer-note {
+  flex: 1;
+  font-size: 1.3rem;
+  line-height: 1.15;
+  color: var(--wb-pencil-mid);
+}
+
+@media (max-width: 560px) {
+  .fp-fryer-popup {
+    padding: 16px 16px 18px;
+    gap: 14px;
+  }
+
+  .fp-fryer-cards {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .fp-fryer-foot {
+    flex-wrap: wrap;
+  }
+
+  .fp-fryer-note {
+    order: 3;
+    flex-basis: 100%;
+  }
+
+  .fp-fryer-ok {
+    margin-left: auto;
+  }
+}
+
 /* Økonomi-stripe – valgte økonomisensorer fra HA */
 
 .fp-economy-banner {
