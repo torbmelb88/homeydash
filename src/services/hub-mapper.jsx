@@ -1620,7 +1620,18 @@ export const applyEntityUpdateToDevice = (device, entityState) => {
         //     then merge all its capabilities into the composite. ---
         const mappedEntity = mapHassToHomey(entityState, { [eid]: device.zoneName });
         if (mappedEntity) {
+            // Av/på skal komme fra entiteten som faktisk styrer enheten. En smartplugg vist som
+            // lys (switch_as_x) har light + skjult switch + binary_sensor «overlast» på samme
+            // enhet, og alle tre mappes til `onoff` – overlast-sensoren (alltid av) vant og ga
+            // «Av» og kommandoer til en binary_sensor (julelysene, des. 2026).
+            const primaryDomain = (device.primaryEntityId || '').split('.')[0];
+            const eidDomain = eid.split('.')[0];
+            const skipOnOff = eid !== device.primaryEntityId && (
+                (eidDomain === 'binary_sensor' && ['light', 'switch', 'input_boolean'].includes(primaryDomain)) ||
+                (eidDomain === 'switch' && primaryDomain === 'light')
+            );
             mappedEntity.capabilities.forEach(capId => {
+                if (capId === 'onoff' && skipOnOff) return;
                 const capObj = mappedEntity.capabilitiesObj[capId];
                 if (!updatedDevice.capabilities.includes(capId)) updatedDevice.capabilities.push(capId);
                 updatedDevice.capabilitiesObj[capId] = { ...capObj, entity_id: eid };
