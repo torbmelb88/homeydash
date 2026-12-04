@@ -14,20 +14,19 @@ import { haId, AIRFRYER } from '../services/ha-entities';
  * Tiden: `number.*_cooking_time` teller selv ned hvert minutt mens airfryeren steker, så
  * tallet er gjenstående tid, og det er det som justeres her.
  *
- * Pause: statussensoren har ingen pause-tilstand (standby/cooking/done/door_open). «På pause»
- * utledes derfor av at Pause-knappen i HA er trykket etter Start-knappen, at det er tid igjen
- * og at airfryeren ikke steker. Det fanger bare pause fra dashbordet/HA, og gis opp etter en
- * halvtime.
+ * Pause: status `paused` (airfryerens konfig fikk den 4/12-2026). Fortsett = Start-knappen;
+ * et nytt trykk på Pause setter den bare i gang i noen sekunder.
  */
 
 const SEND_DELAY_MS = 800;       // samlet sending etter siste trykk
 const HOLD_MS = 10000;           // vår verdi vises til HA bekrefter, høyst så lenge
-const PAUSE_HOLD_MS = 30 * 60000;
+const PAUSE_OVERRIDE_MS = 15000; // trykket her vises straks, til HA har fått det med seg
 const TEMP_CHIPS = [160, 180, 200];
 const TIME_CHIPS = [2, 5, 10];
 
 const STATUS_TEXT = {
   cooking: 'Steker',
+  paused: 'På pause',
   done: 'Ferdig',
   standby: 'Står klar',
   door_open: 'Skuffen er åpen',
@@ -55,17 +54,15 @@ export function readAirfryer(now = Date.now()) {
   const tempE = ent(AIRFRYER.targetTemperature);
   const status = statusE.state;
   const minutes = num(timeE);
+  const paused = status === 'paused';
   const cooking = status === 'cooking';
-  const pausedAt = Date.parse(ent(AIRFRYER.pause)?.state);
-  const startedAt = Date.parse(ent(AIRFRYER.start)?.state) || 0;
-  const paused = !cooking && (status === 'standby' || status === 'door_open') && minutes > 0
-    && pausedAt > startedAt && now - pausedAt < PAUSE_HOLD_MS;
   const since = Date.parse(statusE.last_changed);
   return {
     now,
     status,
     cooking,
     paused,
+    active: cooking || paused,
     visible: cooking || paused,
     minutes,
     target: num(tempE),
@@ -162,12 +159,13 @@ export function AirfryerPopup({ fryer, onClose, onError }) {
   const temp = useAdjustable(fryer.target, (v) => setNumber(AIRFRYER.targetTemperature, v).catch(fail));
   const time = useAdjustable(fryer.minutes, (v) => setNumber(AIRFRYER.timeLeft, v).catch(fail));
 
-  // Pause trykket her: Fortsett skal virke selv om HA ikke viser pausen slik vi venter
-  const [pausedHere, setPausedHere] = useState(false);
-  const paused = !fryer.cooking && (fryer.paused || pausedHere);
+  // Trykket her vises straks; etter noen sekunder gjelder det HA viser
+  const [override, setOverride] = useState(null); // { paused, at }
+  const paused = fryer.active
+    && (override && fryer.now - override.at < PAUSE_OVERRIDE_MS ? override.paused : fryer.paused);
   const togglePause = () => {
     press(paused ? AIRFRYER.start : AIRFRYER.pause).catch(fail);
-    setPausedHere(!paused);
+    setOverride({ paused: !paused, at: Date.now() });
   };
 
   const { tempMin, tempMax, tempStep, timeMax } = fryer;
@@ -175,7 +173,7 @@ export function AirfryerPopup({ fryer, onClose, onError }) {
   const stepTime = (d) => time.set(clamp((time.value ?? 0) + d, 1, timeMax));
 
   const statusText = paused ? 'På pause' : (STATUS_TEXT[fryer.status] || 'Ikke tilgjengelig');
-  const running = fryer.cooking && time.value != null;
+  const running = fryer.active && !paused && time.value != null;
   const total = running ? (fryer.elapsed || 0) + time.value : 0;
   const progress = total > 0 ? Math.round(((fryer.elapsed || 0) / total) * 100) : 0;
   const tempPct = temp.value != null ? Math.round(((temp.value - tempMin) / (tempMax - tempMin)) * 100) : 0;
@@ -249,7 +247,7 @@ export function AirfryerPopup({ fryer, onClose, onError }) {
         <div className="fp-fryer-foot">
           <button
             type="button" className="fp-fryer-pause" onClick={togglePause}
-            disabled={!fryer.cooking && !paused} data-testid="fp-fryer-pause"
+            disabled={!fryer.active} data-testid="fp-fryer-pause"
           >
             {paused ? 'Fortsett' : 'Pause'}
           </button>
