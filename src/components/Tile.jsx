@@ -37,6 +37,7 @@ import FanTile from './TileContent/FanTile';
 import WaterHeaterTile from './TileContent/WaterHeaterTile';
 import DoorControlTile from './TileContent/DoorControlTile';
 import AirFryerTile from './TileContent/AirFryerTile';
+import AirfryerHaTile from './TileContent/AirfryerHaTile';
 import KeypadTile from './TileContent/KeypadTile';
 import VacuumTile from './TileContent/VacuumTile';
 import LawnMowerTile from './TileContent/LawnMowerTile';
@@ -104,6 +105,8 @@ const Tile = ({ tile, onEdit, onDelete, onResize, isVisible = true, extraRows = 
         type = 'lawn-mower';
     } else if (device && (device.capabilities.includes('homey_irrigation') || device.settings?.compositeType === 'irrigation')) {
         type = 'irrigation';
+    } else if (device && (device.capabilities.includes('homey_airfryer') || device.settings?.compositeType === 'airfryer')) {
+        type = 'airfryer';
     } else if (device && (device.capabilities.includes('homey_diffuser') || device.settings?.compositeType === 'diffuser')) {
         type = 'diffuser';
     } else if (device && device.capabilities.includes('fan_speed')) {
@@ -225,7 +228,7 @@ const Tile = ({ tile, onEdit, onDelete, onResize, isVisible = true, extraRows = 
     const middleImage = MIDDLE_BEST_TYPES.includes(type) ? findProductImage(device, tile.settings, settings, productManifest, 'best') : null;
     const hasProductImage = !!cornerImage && !(middleImage && middleImage.id === cornerImage.id);
     // Flistyper som selv viser produktbildet i utvidet visning (hero-ikon byttet ut i flisen)
-    const EXPANDED_SELF_IMAGE = ['irrigation', 'ev-charger', 'vehicle', 'appliance', 'fan', 'light', 'hierarchy', 'weather', 'light-panel', 'outdoor-temp', 'keypad', 'diffuser'];
+    const EXPANDED_SELF_IMAGE = ['irrigation', 'ev-charger', 'vehicle', 'appliance', 'fan', 'light', 'hierarchy', 'weather', 'light-panel', 'outdoor-temp', 'keypad', 'diffuser', 'airfryer'];
     const showExpandedChip = hasProductImage && !isWidget && !EXPANDED_SELF_IMAGE.includes(type);
 
     const handleTileClick = (e) => {
@@ -239,7 +242,7 @@ const Tile = ({ tile, onEdit, onDelete, onResize, isVisible = true, extraRows = 
             return;
         }
 
-        if (type === 'thermostat' || type === 'light' || type === 'switch' || type === 'multi-light' || type === 'cleaning' || type === 'fan' || type === 'trash' || type === 'postal' || type === 'ev-charger' || type === 'hierarchy' || type === 'water-heater' || type === 'weather' || type === 'keypad' || type === 'vacuum' || type === 'lawn-mower' || type === 'irrigation' || type === 'appliance' || type === 'intercom' || type === 'light-panel' || type === 'outdoor-temp' || type === 'vehicle' || type === 'printer') {
+        if (type === 'thermostat' || type === 'light' || type === 'switch' || type === 'multi-light' || type === 'cleaning' || type === 'fan' || type === 'trash' || type === 'postal' || type === 'ev-charger' || type === 'hierarchy' || type === 'water-heater' || type === 'weather' || type === 'keypad' || type === 'vacuum' || type === 'lawn-mower' || type === 'irrigation' || type === 'appliance' || type === 'intercom' || type === 'light-panel' || type === 'outdoor-temp' || type === 'vehicle' || type === 'printer' || (type === 'airfryer' && device?.capabilities.includes('homey_airfryer'))) {
             setIsExpanded(true);
         }
     };
@@ -287,7 +290,8 @@ const Tile = ({ tile, onEdit, onDelete, onResize, isVisible = true, extraRows = 
             case 'graph': return <GraphWidget {...props} />;
             case 'energy-dashboard': return <EnergyDashboardWidget tile={tile} onContentUpdate={updateSize} />;
             case 'door-control': return <DoorControlTile tile={tile} />;
-            case 'airfryer': return <AirFryerTile {...props} />;
+            // HA-airfryeren (tuya_local) har egen flis; AirFryerTile er den gamle Homey-flisen
+            case 'airfryer': return device?.capabilities.includes('homey_airfryer') ? <AirfryerHaTile {...props} /> : <AirFryerTile {...props} />;
             case 'keypad': return <KeypadTile {...props} settings={tile.settings} onCloseExpanded={handleCloseExpanded} />;
             case 'vacuum': return <VacuumTile {...props} />;
             case 'lawn-mower': return <LawnMowerTile {...props} />;

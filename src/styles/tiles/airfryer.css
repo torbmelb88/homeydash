@@ -1,0 +1,284 @@
+/* ===== Airfryer-flis (Home Assistant, tuya_local) ===== */
+
+.fry-tile,
+.fry-expanded {
+    --fry-color: var(--color-text-tertiary);
+    --fry-hot: #f97316;
+}
+.fry-tile.is-cooking, .fry-expanded.is-cooking { --fry-color: var(--fry-hot); }
+.fry-tile.is-paused,  .fry-expanded.is-paused  { --fry-color: var(--color-warning, #f59e0b); }
+.fry-tile.is-delayed, .fry-expanded.is-delayed { --fry-color: var(--color-info, #38bdf8); }
+.fry-tile.is-idle,    .fry-expanded.is-idle    { --fry-color: var(--color-text-secondary); }
+
+/* Statusmerke: ring som fylles etter hvert som tiden går */
+.fry-badge {
+    position: relative;
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--fry-color);
+    background:
+        radial-gradient(closest-side, var(--color-surface, #1e293b) calc(100% - 4px), transparent calc(100% - 3px)),
+        conic-gradient(var(--fry-color) var(--fry-progress, 0%), color-mix(in srgb, var(--fry-color) 25%, transparent) 0);
+}
+.fry-tile.is-cooking .fry-badge,
+.fry-expanded.is-cooking .fry-badge {
+    box-shadow: 0 0 16px color-mix(in srgb, var(--fry-color) 35%, transparent);
+}
+
+/* ── Kompakt ── */
+.fry-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 2px 8px 6px;
+    text-align: center;
+}
+.fry-tile.is-offline { opacity: 0.6; }
+
+.fry-status {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--fry-color);
+    max-width: 100%;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.fry-main {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    width: 100%;
+}
+.fry-fig {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.1;
+}
+.fry-num {
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
+}
+.fry-num small,
+.fry-value small {
+    margin-left: 3px;
+    font-size: 0.5em;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+}
+.fry-cap {
+    font-size: 0.68rem;
+    color: var(--color-text-secondary);
+}
+/* Står klar: tallene er bare det airfryeren er stilt inn på */
+.fry-tile.is-idle .fry-num,
+.fry-tile.is-offline .fry-num { color: var(--color-text-secondary); }
+
+.fry-lock {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    margin-top: 2px;
+    padding: 4px 8px;
+    border-radius: 10px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--color-warning, #f59e0b);
+    background: color-mix(in srgb, var(--color-warning, #f59e0b) 14%, transparent);
+}
+.fry-lock svg { flex-shrink: 0; }
+
+/* ── Utvidet ── */
+.fry-expanded {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 16px;
+    width: min(560px, 100%);
+    text-align: left;
+}
+
+.fry-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+.fry-expanded .fry-badge { width: 76px; height: 76px; }
+.fry-head-text { min-width: 0; }
+.fry-title {
+    font-size: 1.4rem;
+    font-weight: 700;
+    color: var(--color-text-primary);
+}
+.fry-head-status {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--fry-color);
+}
+
+.fry-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    color: var(--color-warning, #f59e0b);
+    background: color-mix(in srgb, var(--color-warning, #f59e0b) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--color-warning, #f59e0b) 35%, transparent);
+}
+.fry-banner svg { flex-shrink: 0; margin-top: 2px; }
+.fry-banner div { display: flex; flex-direction: column; gap: 2px; }
+.fry-banner strong { font-size: 0.95rem; }
+.fry-banner span { font-size: 0.82rem; color: var(--color-text-secondary); line-height: 1.35; }
+
+.fry-progress { display: flex; flex-direction: column; gap: 6px; }
+.fry-progress-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.fry-remaining { font-size: 1.25rem; font-weight: 700; color: var(--color-text-primary); }
+.fry-done { font-size: 0.9rem; color: var(--color-text-secondary); }
+.fry-bar,
+.fry-scale-bar {
+    height: 8px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.08);
+}
+.fry-bar > div { height: 100%; background: var(--fry-hot); transition: width 0.4s ease; }
+
+.fry-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+}
+.fry-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+.fry-card-label {
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--color-text-secondary);
+}
+.fry-stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+}
+.fry-stepper button {
+    width: 48px;
+    height: 48px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--color-text-primary);
+    font-size: 1.6rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+}
+.fry-stepper button:active:not(:disabled) { transform: scale(0.94); }
+.fry-value {
+    font-size: 2.2rem;
+    font-weight: 700;
+    line-height: 1;
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+/* Ikke bekreftet av airfryeren ennå */
+.fry-value.is-pending { color: var(--color-warning, #f59e0b); }
+
+.fry-scale {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 18px;
+    font-size: 0.78rem;
+    color: var(--color-text-secondary);
+}
+.fry-scale-bar { flex: 1; height: 6px; }
+.fry-scale-bar > div { height: 100%; background: var(--color-danger, #ef4444); opacity: 0.8; }
+
+.fry-chips { display: flex; gap: 6px; }
+.fry-chips button {
+    flex: 1;
+    height: 38px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: transparent;
+    color: var(--color-text-primary);
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.fry-chips button.is-on {
+    background: color-mix(in srgb, var(--fry-hot) 22%, transparent);
+    border-color: color-mix(in srgb, var(--fry-hot) 60%, transparent);
+}
+
+.fry-foot {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+.fry-main-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 48px;
+    min-width: 132px;
+    padding: 0 20px;
+    border-radius: 999px;
+    border: none;
+    background: var(--fry-hot);
+    color: #fff;
+    font-size: 1rem;
+    font-weight: 700;
+    cursor: pointer;
+}
+.fry-note {
+    flex: 1;
+    font-size: 0.8rem;
+    line-height: 1.35;
+    color: var(--color-text-secondary);
+}
+
+.fry-expanded button:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+@media (max-width: 520px) {
+    .fry-cards { grid-template-columns: 1fr; }
+    .fry-foot { flex-direction: column; align-items: stretch; }
+}

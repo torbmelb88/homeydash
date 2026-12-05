@@ -1,8 +1,10 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, SlidersHorizontal } from 'lucide-react';
 import { hassAPI } from '../services/hass-api';
 import { haId, AIRFRYER } from '../services/ha-entities';
+import useAdjustable from '../hooks/useAdjustable';
+import AirfryerIcon from './icons/AirfryerIcon';
 
 /**
  * Airfryeren på familiesiden: en trykkbar linje i apparat-banneret mens den steker, og et
@@ -21,8 +23,6 @@ import { haId, AIRFRYER } from '../services/ha-entities';
  * et nytt trykk på Pause setter den bare i gang i noen sekunder.
  */
 
-const SEND_DELAY_MS = 800;       // samlet sending etter siste trykk
-const HOLD_MS = 10000;           // vår verdi vises til HA bekrefter, høyst så lenge
 const PAUSE_OVERRIDE_MS = 15000; // trykket her vises straks, til HA har fått det med seg
 const TEMP_CHIPS = [160, 180, 200];
 const TIME_CHIPS = [2, 5, 10];
@@ -89,66 +89,6 @@ export function readAirfryer(now = Date.now()) {
 
 const press = (id) => hassAPI.callService('button', 'press', haId(id));
 const setNumber = (id, value) => hassAPI.callService('number', 'set_value', haId(id), { value: String(value) });
-
-/**
- * Tall som justeres med knapper: vises straks, sendes 800 ms etter siste trykk, og holdes til
- * HA melder samme verdi (høyst 10 s). Lukkes vinduet før sendingen, sendes verdien med en gang.
- */
-function useAdjustable(actual, send) {
-  const [draft, setDraft] = useState(null); // { value, sentAt }
-  const pending = useRef(null);             // { value, timer } – ikke sendt ennå
-  const sendRef = useRef(send);
-  useEffect(() => { sendRef.current = send; });
-
-  const flush = () => {
-    const p = pending.current;
-    if (!p) return;
-    clearTimeout(p.timer);
-    pending.current = null;
-    sendRef.current(p.value);
-    setDraft({ value: p.value, sentAt: Date.now() });
-  };
-
-  const set = (value) => {
-    if (pending.current) clearTimeout(pending.current.timer);
-    pending.current = { value, timer: setTimeout(flush, SEND_DELAY_MS) };
-    setDraft({ value, sentAt: null });
-  };
-
-  // Sendt verdi slippes etter HOLD_MS (HA har da bekreftet, eller kommandoen nådde ikke fram)
-  useEffect(() => {
-    if (!draft?.sentAt) return undefined;
-    const t = setTimeout(() => setDraft(null), HOLD_MS);
-    return () => clearTimeout(t);
-  }, [draft]);
-
-  // Vinduet lukkes: send det som venter
-  useEffect(() => () => {
-    const p = pending.current;
-    if (!p) return;
-    clearTimeout(p.timer);
-    sendRef.current(p.value);
-  }, []);
-
-  // HA har bekreftet: slipp vår verdi, så nedtellingen fra airfryeren vises videre
-  if (draft?.sentAt && actual === draft.value) setDraft(null);
-
-  return { value: draft ? draft.value : actual, pending: !!draft, set };
-}
-
-export function AirfryerIcon({ size = 24, strokeWidth = 2 }) {
-  return (
-    <svg
-      aria-hidden="true" width={size} height={size * 28 / 26} viewBox="0 0 26 28" fill="none"
-      stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round"
-      style={{ flexShrink: 0 }}
-    >
-      <path d="M8 4c-1-1.2 1-1.8 0-3" /><path d="M13 4c-1-1.2 1-1.8 0-3" /><path d="M18 4c-1-1.2 1-1.8 0-3" />
-      <path d="M5 8h16a2 2 0 0 1 2 2v13a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V10a2 2 0 0 1 2-2Z" />
-      <path d="M3 15h20" /><path d="M10 20h6" /><circle cx="18.5" cy="11.5" r="1" />
-    </svg>
-  );
-}
 
 /** Linja i apparat-banneret – en knapp som åpner vinduet. */
 export function AirfryerBannerItem({ fryer, onOpen }) {

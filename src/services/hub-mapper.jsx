@@ -39,6 +39,7 @@ import {
     Printer
 } from 'lucide-react';
 import DiffuserIcon from '../components/icons/DiffuserIcon';
+import AirfryerIcon from '../components/icons/AirfryerIcon';
 
 // 3D-printer (Bambu Lab-integrasjonen): kjennetegnes av fremdrifts- og status-sensorene
 // Elbil: Tesla (Teslemetry) på produsent, ellers generisk – posisjon + batteri + lade-entitet
@@ -1436,6 +1437,40 @@ export const applyEntityUpdateToDevice = (device, entityState) => {
             return updatedDevice;
         }
 
+        // --- Airfryer (tuya_local) ---
+        // `number.*_cooking_time` teller selv ned mens den steker = gjenstående tid.
+        // `binary_sensor.*_app_control` av = airfryeren tar ikke imot kommandoer før appstyring
+        // er slått på fysisk på enheten. Bryterne (strøm/tilberedning/lyd) og programvelgeren
+        // mappes bevisst ikke.
+        if (device.settings.compositeType === 'airfryer' ||
+            device.capabilities.includes('homey_airfryer')) {
+            const numOrNull = (v) => {
+                if (v === 'unknown' || v === 'unavailable' || v == null || v === '') return null;
+                const n = parseFloat(v);
+                return isNaN(n) ? null : n;
+            };
+            const range = (capId) => {
+                updatedDevice.capabilitiesOptions[capId] = { min: attr.min, max: attr.max, step: attr.step };
+            };
+            if (domain === 'sensor') {
+                if (obj.endsWith('_status')) addCap('fryer_status', value, null, 'string');
+                else if (obj.endsWith('_delayed_start_remaining')) addCap('fryer_delay_remaining', numOrNull(value), 'min');
+                else if (obj.endsWith('_elapsed_time')) addCap('fryer_elapsed', numOrNull(value), 'min');
+                else if (obj.endsWith('_temperature')) addCap('measure_temperature', numOrNull(value), '°C');
+            } else if (domain === 'number') {
+                if (obj.endsWith('_cooking_time')) { addCap('fryer_time_left', numOrNull(value), 'min'); range('fryer_time_left'); }
+                else if (obj.endsWith('_temperature')) { addCap('target_temperature', numOrNull(value), '°C'); range('target_temperature'); }
+            } else if (domain === 'binary_sensor') {
+                if (obj.endsWith('_app_control')) addCap('fryer_app_control', value === 'unavailable' ? null : value === 'on', null, 'boolean');
+                else if (obj.endsWith('_basket')) addCap('fryer_basket_out', value === 'on', null, 'boolean');
+                else if (obj.endsWith('_problem')) addCap('alarm_problem', value === 'on', null, 'boolean');
+            } else if (domain === 'button') {
+                if (obj.endsWith('_start')) addCap('fryer_start', value, null, 'button');
+                else if (obj.endsWith('_pause')) addCap('fryer_pause', value, null, 'button');
+            }
+            return updatedDevice;
+        }
+
         // --- Duftspreder (Rituals Perfume Genie) ---
         // Bryter + duftstyrke (number 1–3) + duftnavn. Fyllingsgrad lagres som null når
         // sensoren er unavailable (den rapporterer i praksis ikke) — flisen skjuler den da.
@@ -1840,6 +1875,14 @@ export const groupEntitiesByDevice = (entities, apiData = {}) => {
             e.entity_id.startsWith('number.') && (e.entity_id.split('.')[1] || '').endsWith('_perfume_amount')
         );
 
+        // --- Airfryer (tuya_local) ---
+        // Kjennetegn: number.*_cooking_time + number.*_temperature. Primærdomenet er switch, så
+        // uten egen type ble den en bryterflis der bryterne overskrev hverandre som `onoff`.
+        const hasNumber = (suffix) => deviceEntities.some(e =>
+            e.entity_id.startsWith('number.') && (e.entity_id.split('.')[1] || '').endsWith(suffix));
+        const isAirfryer = !isAppliance && !isWasher && !isWaterHeater && !isEVCharger && !isIrrigation && !isDiffuser &&
+            hasNumber('_cooking_time') && hasNumber('_temperature');
+
         // --- Ventilasjon / vifte (Arida Venti 160 via tuya_local) ---
         // Kjennetegn: enheten har en fan-entitet. Må kjøres FØR den generiske klima-grenen:
         // ventilatoren har også climate.*_free_cooling (prioritet 10), og ble ellers en
@@ -1881,13 +1924,13 @@ export const groupEntitiesByDevice = (entities, apiData = {}) => {
         let composite = {
             id: compositeId,
             name: isPostal ? 'Post' : isAppliance ? (applianceKind === 'dishwasher' ? 'Oppvaskmaskin' : 'Tørketrommel') : deviceName,
-            class: isVentilation ? 'fan' : isPrinter3d ? 'printer' : isAppliance ? 'socket' : isWasher ? 'vacuum' : isEVCharger ? 'socket' : isPostal ? 'sensor' : isIrrigation ? 'irrigation' : isDiffuser ? 'diffuser' : isVehicle ? 'car' : isVacuum ? 'vacuum' : isLawnMower ? 'lawn_mower' : (DOMAIN_TO_CLASS[primaryDomain] ?? primaryDomain),
-            capabilities: isVentilation ? ['homey_ventilation'] : isPrinter3d ? ['homey_3d_printer'] : isAppliance ? ['smart_plug_appliance'] : isWasher ? ['laundry'] : isWaterHeater ? ['homey_water_heater'] : isEVCharger ? ['homey_ev_charger'] : isPostal ? ['posten_sensor'] : isIrrigation ? ['homey_irrigation'] : isDiffuser ? ['homey_diffuser'] : isVehicle ? ['homey_vehicle'] : isVacuum ? ['homey_vacuum'] : isLawnMower ? ['homey_lawn_mower'] : [],
+            class: isVentilation ? 'fan' : isPrinter3d ? 'printer' : isAppliance ? 'socket' : isWasher ? 'vacuum' : isEVCharger ? 'socket' : isPostal ? 'sensor' : isIrrigation ? 'irrigation' : isAirfryer ? 'airfryer' : isDiffuser ? 'diffuser' : isVehicle ? 'car' : isVacuum ? 'vacuum' : isLawnMower ? 'lawn_mower' : (DOMAIN_TO_CLASS[primaryDomain] ?? primaryDomain),
+            capabilities: isVentilation ? ['homey_ventilation'] : isPrinter3d ? ['homey_3d_printer'] : isAppliance ? ['smart_plug_appliance'] : isWasher ? ['laundry'] : isWaterHeater ? ['homey_water_heater'] : isEVCharger ? ['homey_ev_charger'] : isPostal ? ['posten_sensor'] : isIrrigation ? ['homey_irrigation'] : isAirfryer ? ['homey_airfryer'] : isDiffuser ? ['homey_diffuser'] : isVehicle ? ['homey_vehicle'] : isVacuum ? ['homey_vacuum'] : isLawnMower ? ['homey_lawn_mower'] : [],
             capabilitiesObj: {},
             capabilitiesOptions: {},
             ui: { components: [] },
-            lucideIconName: isVentilation ? 'fan' : isPrinter3d ? 'printer' : isAppliance ? 'utensils' : isWasher ? 'washing-machine' : isEVCharger ? 'zap' : isPostal ? 'mail' : isIrrigation ? 'droplets' : isDiffuser ? 'diffuser' : isVehicle ? 'car' : isVacuum ? 'disc-2' : isLawnMower ? 'scissors' : primaryDomain,
-            LucideIcon: isVentilation ? FanIcon : isPrinter3d ? Printer : isAppliance ? Utensils : isWasher ? WashingMachine : isEVCharger ? Zap : isPostal ? Mail : isIrrigation ? Droplets : isDiffuser ? DiffuserIcon : isVehicle ? Car : isVacuum ? Disc2 : isLawnMower ? Scissors : (iconMap[primaryDomain] ?? HelpCircle),
+            lucideIconName: isVentilation ? 'fan' : isPrinter3d ? 'printer' : isAppliance ? 'utensils' : isWasher ? 'washing-machine' : isEVCharger ? 'zap' : isPostal ? 'mail' : isIrrigation ? 'droplets' : isAirfryer ? 'airfryer' : isDiffuser ? 'diffuser' : isVehicle ? 'car' : isVacuum ? 'disc-2' : isLawnMower ? 'scissors' : primaryDomain,
+            LucideIcon: isVentilation ? FanIcon : isPrinter3d ? Printer : isAppliance ? Utensils : isWasher ? WashingMachine : isEVCharger ? Zap : isPostal ? Mail : isIrrigation ? Droplets : isAirfryer ? AirfryerIcon : isDiffuser ? DiffuserIcon : isVehicle ? Car : isVacuum ? Disc2 : isLawnMower ? Scissors : (iconMap[primaryDomain] ?? HelpCircle),
             zoneName: areaKey || '',
             hubType: 'hass',
             isHA: true,
@@ -1900,7 +1943,7 @@ export const groupEntitiesByDevice = (entities, apiData = {}) => {
             settings: {
                 isComposite: true,
                 haDeviceId: deviceId,
-                compositeType: isVentilation ? 'ventilation' : isPrinter3d ? 'printer_3d' : isAppliance ? 'appliance' : isWasher ? 'washer' : isWaterHeater ? 'water_heater' : isEVCharger ? 'ev_charger' : isPostal ? 'postal' : isIrrigation ? 'irrigation' : isDiffuser ? 'diffuser' : isVehicle ? 'vehicle' : isVacuum ? 'vacuum' : isLawnMower ? 'lawn_mower' : primaryDomain,
+                compositeType: isVentilation ? 'ventilation' : isPrinter3d ? 'printer_3d' : isAppliance ? 'appliance' : isWasher ? 'washer' : isWaterHeater ? 'water_heater' : isEVCharger ? 'ev_charger' : isPostal ? 'postal' : isIrrigation ? 'irrigation' : isAirfryer ? 'airfryer' : isDiffuser ? 'diffuser' : isVehicle ? 'vehicle' : isVacuum ? 'vacuum' : isLawnMower ? 'lawn_mower' : primaryDomain,
                 ...(isAppliance ? { applianceKind } : {}),
                 // 3D-printer: AMS/ekstern spole er innfoldede barn — HomeyContext ruter deres
                 // state_changed hit via haDeviceIds (haDeviceId alene matcher bare printeren)
