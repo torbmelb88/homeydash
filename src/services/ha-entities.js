@@ -44,6 +44,7 @@ export const AIRFRYER = {
     elapsed: 'sensor.kitchen_airfryer_elapsed_time',
     delayRemaining: 'sensor.kitchen_airfryer_delayed_start_remaining',
     basket: 'binary_sensor.kitchen_airfryer_basket',
+    appControl: 'binary_sensor.kitchen_airfryer_app_control',
     targetTemperature: 'number.kitchen_airfryer_temperature',
     timeLeft: 'number.kitchen_airfryer_cooking_time',
     start: 'button.kitchen_airfryer_start',

@@ -463,6 +463,36 @@
   gap: 14px;
 }
 
+/* Appstyring er av på airfryeren: knappene virker ikke før den slås på der */
+.fp-fryer-lock {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 16px;
+  border: 2.5px dashed var(--wb-red);
+  border-radius: 16px;
+  color: var(--wb-red);
+}
+
+.fp-fryer-lock svg {
+  flex-shrink: 0;
+}
+
+.fp-fryer-lock div {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.fp-fryer-lock strong {
+  font-size: 1.6rem;
+}
+
+.fp-fryer-lock span {
+  font-size: 1.3rem;
+  color: var(--wb-pencil-mid);
+}
+
 .fp-fryer-pause,
 .fp-fryer-ok {
   height: 56px;

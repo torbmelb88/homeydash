@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, SlidersHorizontal } from 'lucide-react';
+import { X, SlidersHorizontal, Lock } from 'lucide-react';
 import { hassAPI } from '../services/hass-api';
 import { haId, AIRFRYER } from '../services/ha-entities';
 import useAdjustable from '../hooks/useAdjustable';
@@ -18,6 +18,9 @@ import AirfryerIcon from './icons/AirfryerIcon';
  *
  * Utsatt start: status `delayed_start`, nedtellingen står i `sensor.*_delayed_start_remaining`.
  * Skuffen ute mens den steker: statusen blir stående på `cooking`, `binary_sensor.*_basket` sier fra.
+ *
+ * Appstyring: airfryeren tar bare imot kommandoer etter at appstyring er slått på fysisk på
+ * enheten (`binary_sensor.*_app_control`). Av → vinduet sier fra og knappene låses.
  *
  * Pause: status `paused` (airfryerens konfig fikk den 4/12-2026). Fortsett = Start-knappen;
  * et nytt trykk på Pause setter den bare i gang i noen sekunder.
@@ -75,6 +78,7 @@ export function readAirfryer(now = Date.now()) {
     // Skuffen ute mens den steker: statusen står fortsatt på «cooking»
     basketOut: (cooking || paused) && ent(AIRFRYER.basket)?.state === 'on',
     active: cooking || paused,
+    locked: ent(AIRFRYER.appControl)?.state === 'off',
     visible: cooking || paused || delayed,
     minutes,
     target: num(tempE),
@@ -124,7 +128,7 @@ export function AirfryerPopup({ fryer, onClose, onError }) {
     setOverride({ paused: !paused, at: Date.now() });
   };
 
-  const { tempMin, tempMax, tempStep, timeMax } = fryer;
+  const { tempMin, tempMax, tempStep, timeMax, locked } = fryer;
   const stepTemp = (d) => temp.set(clamp((temp.value ?? tempMin) + d, tempMin, tempMax));
   const stepTime = (d) => time.set(clamp((time.value ?? 0) + d, 1, timeMax));
 
@@ -152,6 +156,16 @@ export function AirfryerPopup({ fryer, onClose, onError }) {
           <button type="button" className="fp-fryer-close" onClick={onClose} aria-label="Lukk"><X size={24} /></button>
         </div>
 
+        {locked && (
+          <div className="fp-fryer-lock" data-testid="fp-fryer-lock">
+            <Lock size={26} />
+            <div>
+              <strong>Appstyring er av</strong>
+              <span>Slå på appstyring på selve airfryeren for å styre den herfra.</span>
+            </div>
+          </div>
+        )}
+
         {time.value != null && (
           <div className="fp-fryer-progress">
             <div className="fp-fryer-progress-row">
@@ -171,9 +185,9 @@ export function AirfryerPopup({ fryer, onClose, onError }) {
           <div className="fp-fryer-card" data-testid="fp-fryer-temp">
             <div className="fp-fryer-card-label">Temperatur</div>
             <div className="fp-fryer-stepper">
-              <button type="button" aria-label={`Ned ${tempStep} grader`} onClick={() => stepTemp(-tempStep)} disabled={temp.value == null || temp.value <= tempMin}>−</button>
+              <button type="button" aria-label={`Ned ${tempStep} grader`} onClick={() => stepTemp(-tempStep)} disabled={locked || temp.value == null || temp.value <= tempMin}>−</button>
               <div className={`fp-fryer-value${temp.pending ? ' is-pending' : ''}`}>{temp.value != null ? `${temp.value}°` : '–'}</div>
-              <button type="button" aria-label={`Opp ${tempStep} grader`} onClick={() => stepTemp(tempStep)} disabled={temp.value == null || temp.value >= tempMax}>+</button>
+              <button type="button" aria-label={`Opp ${tempStep} grader`} onClick={() => stepTemp(tempStep)} disabled={locked || temp.value == null || temp.value >= tempMax}>+</button>
             </div>
             <div className="fp-fryer-scale">
               {tempMin}°
@@ -182,7 +196,7 @@ export function AirfryerPopup({ fryer, onClose, onError }) {
             </div>
             <div className="fp-fryer-chips">
               {TEMP_CHIPS.map(t => (
-                <button type="button" key={t} className={temp.value === t ? 'is-on' : ''} onClick={() => temp.set(t)}>{t}°</button>
+                <button type="button" key={t} className={temp.value === t ? 'is-on' : ''} onClick={() => temp.set(t)} disabled={locked}>{t}°</button>
               ))}
             </div>
           </div>
@@ -190,18 +204,18 @@ export function AirfryerPopup({ fryer, onClose, onError }) {
           <div className="fp-fryer-card" data-testid="fp-fryer-time">
             <div className="fp-fryer-card-label">{fryer.delayed ? 'Steketid' : 'Tid igjen'}</div>
             <div className="fp-fryer-stepper">
-              <button type="button" aria-label="Ett minutt mindre" onClick={() => stepTime(-1)} disabled={time.value == null || time.value <= 1}>−</button>
+              <button type="button" aria-label="Ett minutt mindre" onClick={() => stepTime(-1)} disabled={locked || time.value == null || time.value <= 1}>−</button>
               <div className={`fp-fryer-value${time.pending ? ' is-pending' : ''}`}>
                 {time.value != null ? time.value : '–'}<span className="fp-fryer-unit">min</span>
               </div>
-              <button type="button" aria-label="Ett minutt mer" onClick={() => stepTime(1)} disabled={time.value == null || time.value >= timeMax}>+</button>
+              <button type="button" aria-label="Ett minutt mer" onClick={() => stepTime(1)} disabled={locked || time.value == null || time.value >= timeMax}>+</button>
             </div>
             <div className="fp-fryer-scale">
               {fryer.elapsed != null ? `${formatMinutes(fryer.elapsed)} er gått` : ' '}
             </div>
             <div className="fp-fryer-chips">
               {TIME_CHIPS.map(m => (
-                <button type="button" key={m} onClick={() => stepTime(m)} disabled={time.value == null}>+{m}</button>
+                <button type="button" key={m} onClick={() => stepTime(m)} disabled={locked || time.value == null}>+{m}</button>
               ))}
             </div>
           </div>
@@ -210,11 +224,13 @@ export function AirfryerPopup({ fryer, onClose, onError }) {
         <div className="fp-fryer-foot">
           <button
             type="button" className="fp-fryer-pause" onClick={togglePause}
-            disabled={!fryer.active} data-testid="fp-fryer-pause"
+            disabled={locked || !fryer.active} data-testid="fp-fryer-pause"
           >
             {paused ? 'Fortsett' : 'Pause'}
           </button>
-          <div className="fp-fryer-note">Endringer sendes til airfryeren et øyeblikk etter siste trykk.</div>
+          <div className="fp-fryer-note">
+            {locked ? 'Knappene er låst til appstyring er slått på.' : 'Endringer sendes til airfryeren et øyeblikk etter siste trykk.'}
+          </div>
           <button type="button" className="fp-fryer-ok" onClick={onClose}>Ferdig</button>
         </div>
       </div>
