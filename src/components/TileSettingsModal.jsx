@@ -614,7 +614,7 @@ const TileSettingsModal = ({ tile, onClose, onSave, onDelete, pageTiles = [] }) 
 
                     {isMultiThermostat && (
                         <MultiDeviceSettings
-                            deviceFilter={(d) => d.capabilities?.includes('target_temperature')}
+                            deviceFilter={(d) => d.capabilities?.includes('target_temperature') && !d.capabilities.includes('homey_airfryer')}
                             listLabel="Valgte termostater"
                             devices={devices}
                             multiDevices={multiDevices}

@@ -19,8 +19,14 @@ export const isWaterHeater = (d) =>
 export const isVentilation = (d) =>
     d.capabilities?.includes('homey_ventilation') || d.settings?.compositeType === 'ventilation';
 
+// Kjøkkenapparater har også en innstilt temperatur (airfryeren: `target_temperature` = steketemperatur),
+// men varmer ikke huset og hører ikke hjemme her
+const isCookingAppliance = (d) =>
+    d.class === 'airfryer' || d.capabilities?.includes('homey_airfryer') || d.settings?.compositeType === 'airfryer';
+
 export const isClimateDevice = (d) =>
-    !d._inComposite && (isWaterHeater(d) || isVentilation(d) || !!d.capabilities?.includes('target_temperature'));
+    !d._inComposite && !isCookingAppliance(d) &&
+    (isWaterHeater(d) || isVentilation(d) || !!d.capabilities?.includes('target_temperature'));
 
 // Fast rekkefølge uansett hva integrasjonen oppgir (Daikin lister heat_cool først)
 const MODE_ORDER = ['off', 'heat', 'cool', 'heat_cool', 'auto', 'dry', 'fan_only'];
