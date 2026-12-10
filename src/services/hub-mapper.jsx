@@ -36,7 +36,8 @@ import {
     Mail,
     Utensils,
     UserRound,
-    Printer
+    Printer,
+    Cat
 } from 'lucide-react';
 import DiffuserIcon from '../components/icons/DiffuserIcon';
 import AirfryerIcon from '../components/icons/AirfryerIcon';
@@ -1471,6 +1472,82 @@ export const applyEntityUpdateToDevice = (device, entityState) => {
             return updatedDevice;
         }
 
+        // --- Kattemater (Cleverio PF100 via tuya_local) ---
+        // `number.*_manual_feed` ER mateknappen: å sette verdien gir så mange porsjoner med en
+        // gang. `sensor.*_last_feed` (dp 15) melder antallet ~10 s etterpå, men HA lagrer ingen
+        // ny rad når to matinger er like store – derfor `event.*` på samme dp (lagt til i
+        // enhetens YAML), som gir en hendelse per mating. Hendelsen fyrer også én gang ved
+        // omstart/reload av integrasjonen; services/pet.js siler den bort.
+        if (device.settings.compositeType === 'pet_feeder' ||
+            device.capabilities.includes('homey_pet_feeder')) {
+            const gone = value === 'unknown' || value === 'unavailable' || value == null || value === '';
+            const numOrNull = (v) => {
+                if (v === 'unknown' || v === 'unavailable' || v == null || v === '') return null;
+                const n = parseFloat(v);
+                return isNaN(n) ? null : n;
+            };
+            const bool = () => (gone ? null : value === 'on');
+            if (domain === 'number') {
+                if (obj.endsWith('_manual_feed')) {
+                    addCap('feed_portions', numOrNull(value), null);
+                    updatedDevice.capabilitiesOptions.feed_portions = { min: attr.min ?? 1, max: attr.max ?? 20, step: attr.step ?? 1 };
+                } else if (obj.endsWith('_volume')) {
+                    addCap('feed_volume', numOrNull(value), '%');
+                    updatedDevice.capabilitiesOptions.feed_volume = { min: attr.min ?? 0, max: attr.max ?? 100, step: attr.step ?? 100 / 3 };
+                }
+            } else if (domain === 'sensor') {
+                if (obj.endsWith('_last_feed')) {
+                    addCap('feed_last_portions', numOrNull(value), null);
+                    updatedDevice.capabilitiesObj.feed_last_portions.changedAt = entityState.last_changed || entityState.last_updated || null;
+                } else if (attr.device_class === 'battery' || obj.endsWith('_battery')) {
+                    // dp 116 («99%») er den nøyaktige; selve sensoren (dp 11) går i grove trinn
+                    const precise = parseFloat(attr.capacity);
+                    addCap('measure_battery', isNaN(precise) ? numOrNull(value) : precise, '%');
+                }
+            } else if (domain === 'event') {
+                // Tilstanden er tidspunktet for siste hendelse (ISO)
+                addCap('feed_event', gone ? null : value, null, 'string');
+                updatedDevice.capabilitiesObj.feed_event.portions = numOrNull(attr.portions);
+            } else if (domain === 'binary_sensor') {
+                if (obj.endsWith('_problem')) {
+                    addCap('alarm_problem', value === 'on', null, 'boolean');
+                    // Bitfelt: 1 = tomt for fôr, 2 = fôret sitter fast, 4 = strøm/batteri
+                    updatedDevice.capabilitiesObj.alarm_problem.code = numOrNull(attr.fault_code);
+                    updatedDevice.capabilitiesObj.alarm_problem.description = attr.description || null;
+                } else if (obj.endsWith('_charging')) addCap('feeder_charging', bool(), null, 'boolean');
+                else if (obj.endsWith('_plug')) addCap('feeder_plugged', bool(), null, 'boolean');
+                else if (obj.endsWith('_power')) addCap('feeder_mains', bool(), null, 'boolean');
+            } else if (domain === 'light') {
+                addCap('indicator_light', bool(), null, 'boolean');
+            }
+            return updatedDevice;
+        }
+
+        // --- Kattefontene (Cleverio PW100 via tuya_local) ---
+        // Filter og pumperengjøring er minutter IGJEN (av 30 / 60 døgn). Vannivået er et
+        // heltall uten kjent skala (1 = nok vann så langt) – terskelen settes i flisen.
+        if (device.settings.compositeType === 'pet_fountain' ||
+            device.capabilities.includes('homey_pet_fountain')) {
+            const gone = value === 'unknown' || value === 'unavailable' || value == null || value === '';
+            const numOrNull = (v) => {
+                if (v === 'unknown' || v === 'unavailable' || v == null || v === '') return null;
+                const n = parseFloat(v);
+                return isNaN(n) ? null : n;
+            };
+            if (domain === 'switch') {
+                // Pumpa. Bare den første bryteren (enheten har én i dag)
+                const cur = updatedDevice.capabilitiesObj.onoff;
+                if (!cur || cur.entity_id === eid) addCap('onoff', gone ? null : value === 'on', null, 'boolean');
+            } else if (domain === 'sensor') {
+                if (obj.endsWith('_water_level')) addCap('water_level', numOrNull(value), null);
+                else if (obj.endsWith('_filter_life')) addCap('filter_life', numOrNull(value), 'min');
+                else if (obj.endsWith('_pump_cleaning_in')) addCap('pump_cleaning_in', numOrNull(value), 'min');
+            } else if (domain === 'light') {
+                addCap('indicator_light', gone ? null : value === 'on', null, 'boolean');
+            }
+            return updatedDevice;
+        }
+
         // --- Duftspreder (Rituals Perfume Genie) ---
         // Bryter + duftstyrke (number 1–3) + duftnavn. Fyllingsgrad lagres som null når
         // sensoren er unavailable (den rapporterer i praksis ikke) — flisen skjuler den da.
@@ -1883,6 +1960,22 @@ export const groupEntitiesByDevice = (entities, apiData = {}) => {
         const isAirfryer = !isAppliance && !isWasher && !isWaterHeater && !isEVCharger && !isIrrigation && !isDiffuser &&
             hasNumber('_cooking_time') && hasNumber('_temperature');
 
+        // --- Kattemater og kattefontene (Cleverio PF100 / PW100 via tuya_local) ---
+        // Kjennetegn: number.*_manual_feed, og sensor.*_water_level + *_filter_life. Begge har
+        // et indikatorlys, og uten egne typer ble materen en lampe (primærdomene light) og
+        // fontenen en bryter. Vises samlet i katteflisen (PetTile).
+        const hasSensor = (suffix) => deviceEntities.some(e =>
+            e.entity_id.startsWith('sensor.') && (e.entity_id.split('.')[1] || '').endsWith(suffix));
+        const isPetFeeder = !isAppliance && !isWasher && !isWaterHeater && !isEVCharger && !isIrrigation && !isDiffuser && !isAirfryer &&
+            hasNumber('_manual_feed');
+        const isPetFountain = !isAppliance && !isWasher && !isWaterHeater && !isEVCharger && !isIrrigation && !isDiffuser && !isAirfryer && !isPetFeeder &&
+            hasSensor('_water_level') && hasSensor('_filter_life');
+        // Stabil nøkkel for flisens innstillinger: mate-tallet / pumpebryteren (primærdomenet
+        // er indikatorlyset for begge)
+        const petKeyEntity = isPetFeeder
+            ? deviceEntities.find(e => e.entity_id.startsWith('number.') && e.entity_id.endsWith('_manual_feed'))
+            : isPetFountain ? deviceEntities.find(e => e.entity_id.startsWith('switch.')) : null;
+
         // --- Ventilasjon / vifte (Arida Venti 160 via tuya_local) ---
         // Kjennetegn: enheten har en fan-entitet. Må kjøres FØR den generiske klima-grenen:
         // ventilatoren har også climate.*_free_cooling (prioritet 10), og ble ellers en
@@ -1924,13 +2017,13 @@ export const groupEntitiesByDevice = (entities, apiData = {}) => {
         let composite = {
             id: compositeId,
             name: isPostal ? 'Post' : isAppliance ? (applianceKind === 'dishwasher' ? 'Oppvaskmaskin' : 'Tørketrommel') : deviceName,
-            class: isVentilation ? 'fan' : isPrinter3d ? 'printer' : isAppliance ? 'socket' : isWasher ? 'vacuum' : isEVCharger ? 'socket' : isPostal ? 'sensor' : isIrrigation ? 'irrigation' : isAirfryer ? 'airfryer' : isDiffuser ? 'diffuser' : isVehicle ? 'car' : isVacuum ? 'vacuum' : isLawnMower ? 'lawn_mower' : (DOMAIN_TO_CLASS[primaryDomain] ?? primaryDomain),
-            capabilities: isVentilation ? ['homey_ventilation'] : isPrinter3d ? ['homey_3d_printer'] : isAppliance ? ['smart_plug_appliance'] : isWasher ? ['laundry'] : isWaterHeater ? ['homey_water_heater'] : isEVCharger ? ['homey_ev_charger'] : isPostal ? ['posten_sensor'] : isIrrigation ? ['homey_irrigation'] : isAirfryer ? ['homey_airfryer'] : isDiffuser ? ['homey_diffuser'] : isVehicle ? ['homey_vehicle'] : isVacuum ? ['homey_vacuum'] : isLawnMower ? ['homey_lawn_mower'] : [],
+            class: isPetFeeder ? 'pet_feeder' : isPetFountain ? 'pet_fountain' : isVentilation ? 'fan' : isPrinter3d ? 'printer' : isAppliance ? 'socket' : isWasher ? 'vacuum' : isEVCharger ? 'socket' : isPostal ? 'sensor' : isIrrigation ? 'irrigation' : isAirfryer ? 'airfryer' : isDiffuser ? 'diffuser' : isVehicle ? 'car' : isVacuum ? 'vacuum' : isLawnMower ? 'lawn_mower' : (DOMAIN_TO_CLASS[primaryDomain] ?? primaryDomain),
+            capabilities: isPetFeeder ? ['homey_pet_feeder'] : isPetFountain ? ['homey_pet_fountain'] : isVentilation ? ['homey_ventilation'] : isPrinter3d ? ['homey_3d_printer'] : isAppliance ? ['smart_plug_appliance'] : isWasher ? ['laundry'] : isWaterHeater ? ['homey_water_heater'] : isEVCharger ? ['homey_ev_charger'] : isPostal ? ['posten_sensor'] : isIrrigation ? ['homey_irrigation'] : isAirfryer ? ['homey_airfryer'] : isDiffuser ? ['homey_diffuser'] : isVehicle ? ['homey_vehicle'] : isVacuum ? ['homey_vacuum'] : isLawnMower ? ['homey_lawn_mower'] : [],
             capabilitiesObj: {},
             capabilitiesOptions: {},
             ui: { components: [] },
-            lucideIconName: isVentilation ? 'fan' : isPrinter3d ? 'printer' : isAppliance ? 'utensils' : isWasher ? 'washing-machine' : isEVCharger ? 'zap' : isPostal ? 'mail' : isIrrigation ? 'droplets' : isAirfryer ? 'airfryer' : isDiffuser ? 'diffuser' : isVehicle ? 'car' : isVacuum ? 'disc-2' : isLawnMower ? 'scissors' : primaryDomain,
-            LucideIcon: isVentilation ? FanIcon : isPrinter3d ? Printer : isAppliance ? Utensils : isWasher ? WashingMachine : isEVCharger ? Zap : isPostal ? Mail : isIrrigation ? Droplets : isAirfryer ? AirfryerIcon : isDiffuser ? DiffuserIcon : isVehicle ? Car : isVacuum ? Disc2 : isLawnMower ? Scissors : (iconMap[primaryDomain] ?? HelpCircle),
+            lucideIconName: isPetFeeder ? 'cat' : isPetFountain ? 'droplets' : isVentilation ? 'fan' : isPrinter3d ? 'printer' : isAppliance ? 'utensils' : isWasher ? 'washing-machine' : isEVCharger ? 'zap' : isPostal ? 'mail' : isIrrigation ? 'droplets' : isAirfryer ? 'airfryer' : isDiffuser ? 'diffuser' : isVehicle ? 'car' : isVacuum ? 'disc-2' : isLawnMower ? 'scissors' : primaryDomain,
+            LucideIcon: isPetFeeder ? Cat : isPetFountain ? Droplets : isVentilation ? FanIcon : isPrinter3d ? Printer : isAppliance ? Utensils : isWasher ? WashingMachine : isEVCharger ? Zap : isPostal ? Mail : isIrrigation ? Droplets : isAirfryer ? AirfryerIcon : isDiffuser ? DiffuserIcon : isVehicle ? Car : isVacuum ? Disc2 : isLawnMower ? Scissors : (iconMap[primaryDomain] ?? HelpCircle),
             zoneName: areaKey || '',
             hubType: 'hass',
             isHA: true,
@@ -1938,12 +2031,12 @@ export const groupEntitiesByDevice = (entities, apiData = {}) => {
             // entity-ID-er overlever at HA gir enheten ny device registry-UUID.
             entityIds: deviceEntities.map(e => e.entity_id),
             // Ventilasjon: fan-entiteten er nøkkelen (primærdomenet er climate, som ikke brukes)
-            primaryEntityId: isVentilation ? fanEntity.entity_id : primaryEntity.entity_id,
+            primaryEntityId: petKeyEntity ? petKeyEntity.entity_id : isVentilation ? fanEntity.entity_id : primaryEntity.entity_id,
             ...(product ? { product } : {}),
             settings: {
                 isComposite: true,
                 haDeviceId: deviceId,
-                compositeType: isVentilation ? 'ventilation' : isPrinter3d ? 'printer_3d' : isAppliance ? 'appliance' : isWasher ? 'washer' : isWaterHeater ? 'water_heater' : isEVCharger ? 'ev_charger' : isPostal ? 'postal' : isIrrigation ? 'irrigation' : isAirfryer ? 'airfryer' : isDiffuser ? 'diffuser' : isVehicle ? 'vehicle' : isVacuum ? 'vacuum' : isLawnMower ? 'lawn_mower' : primaryDomain,
+                compositeType: isPetFeeder ? 'pet_feeder' : isPetFountain ? 'pet_fountain' : isVentilation ? 'ventilation' : isPrinter3d ? 'printer_3d' : isAppliance ? 'appliance' : isWasher ? 'washer' : isWaterHeater ? 'water_heater' : isEVCharger ? 'ev_charger' : isPostal ? 'postal' : isIrrigation ? 'irrigation' : isAirfryer ? 'airfryer' : isDiffuser ? 'diffuser' : isVehicle ? 'vehicle' : isVacuum ? 'vacuum' : isLawnMower ? 'lawn_mower' : primaryDomain,
                 ...(isAppliance ? { applianceKind } : {}),
                 // 3D-printer: AMS/ekstern spole er innfoldede barn — HomeyContext ruter deres
                 // state_changed hit via haDeviceIds (haDeviceId alene matcher bare printeren)

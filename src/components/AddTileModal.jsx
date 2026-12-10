@@ -5,10 +5,11 @@ import { storage } from '../services/storage';
 import { getDeviceType } from '../services/utils';
 import { hassAPI } from '../services/hass-api';
 import { DEFAULT_OUTDOOR_TEMP_SETTINGS, detectOutdoorTempSensors } from '../services/outdoor-temp';
+import { DEFAULT_PET_SETTINGS } from '../services/pet';
 import DiffuserIcon from './icons/DiffuserIcon';
 import AirfryerIcon from './icons/AirfryerIcon';
 import DeviceImage from './DeviceImage';
-import { X, Search, Zap, Thermometer, ToggleLeft, Activity, Trash2, Mail, Blinds, Clock, CloudSun, Video, Globe, Square, Layers, Lock, WashingMachine, Droplets, Disc2, Scissors, BarChart2, Phone, Utensils, UserRound, Lightbulb, ThermometerSun, Car, Printer } from 'lucide-react';
+import { X, Search, Zap, Thermometer, ToggleLeft, Activity, Trash2, Mail, Blinds, Clock, CloudSun, Video, Globe, Square, Layers, Lock, WashingMachine, Droplets, Disc2, Scissors, BarChart2, Phone, Utensils, UserRound, Lightbulb, ThermometerSun, Car, Printer, Cat } from 'lucide-react';
 
 const AddTileModal = ({ onClose, onAdd }) => {
     const { devices, api } = useHomey();
@@ -46,6 +47,7 @@ const AddTileModal = ({ onClose, onAdd }) => {
             case 'irrigation': return 'Vanning';
             case 'diffuser': return 'Diffuser';
             case 'airfryer': return 'Airfryer';
+            case 'pet': return 'Katt';
             case 'appliance': return 'Apparat (smartplugg)';
             case 'presence': return 'Tilstedeværelse';
             default: return 'Ukjent enhet';
@@ -63,6 +65,11 @@ const AddTileModal = ({ onClose, onAdd }) => {
             // Entity-hint så flisen overlever at HA gir composite-enheten ny device-ID
             ...(device.primaryEntityId ? { settings: { fallbackEntityId: device.primaryEntityId } } : {})
         };
+        // Kattemater og kattefontene deler én flis (widget) som finner begge enhetene selv
+        if (type === 'pet') {
+            delete newTile.deviceId;
+            newTile.settings = { ...DEFAULT_PET_SETTINGS };
+        }
         onAdd(newTile);
     };
 
@@ -85,6 +92,7 @@ const AddTileModal = ({ onClose, onAdd }) => {
             case 'irrigation': return <Droplets size={16} />;
             case 'diffuser': return <DiffuserIcon size={16} />;
             case 'airfryer': return <AirfryerIcon size={15} />;
+            case 'pet': return <Cat size={16} />;
             case 'appliance': return <Utensils size={16} />;
             case 'presence': return <UserRound size={16} />;
             default: return <Zap size={16} />;
@@ -165,6 +173,9 @@ const AddTileModal = ({ onClose, onAdd }) => {
                 pinCode: '0000',
                 successValue: 'true'
             };
+        } else if (type === 'pet') {
+            newTile.settings = { ...DEFAULT_PET_SETTINGS };
+            newTile.size = '1x1';
         } else if (type === 'light-panel') {
             newTile.settings = { mode: 'areas', presets: [10, 40, 100] };
             newTile.size = '2x2';
@@ -294,7 +305,9 @@ const AddTileModal = ({ onClose, onAdd }) => {
                             <div className="device-info">
                                 <div className="device-name" style={{ fontSize: '0.9rem', display: 'flex', alignItems: 'baseline', gap: '6px', flexWrap: 'wrap' }}>
                                     {device.name}
-                                    <span style={{ fontSize: '0.65rem', opacity: 0.4, fontStyle: 'italic', fontWeight: 400 }}>({device.entityId})</span>
+                                    {(device.entityId || device.primaryEntityId) && (
+                                        <span style={{ fontSize: '0.65rem', opacity: 0.4, fontStyle: 'italic', fontWeight: 400 }}>({device.entityId || device.primaryEntityId})</span>
+                                    )}
                                 </div>
                                 <div className="device-zone" style={{ textTransform: 'capitalize', color: 'var(--color-text-secondary)', fontSize: '0.75rem' }}>
                                     {getTypeLabel(getDeviceType(device))} {device.zoneName ? ` • ${device.zoneName}` : ''}
@@ -336,6 +349,7 @@ const AddTileModal = ({ onClose, onAdd }) => {
                 { type: 'intercom', icon: <Phone size={24} />, name: 'Intercom', desc: 'Toveis tale til intercom-enheter' },
                 { type: 'light-panel', icon: <Lightbulb size={24} />, name: 'Lyspanel', desc: 'Alle lys, rom for rom' },
                 { type: 'outdoor-temp', icon: <ThermometerSun size={24} />, name: 'Utetemperatur', desc: 'Utedelene på huset, sol og skygge' },
+                { type: 'pet', icon: <Cat size={24} />, name: 'Katt', desc: 'Kattemater og kattefontene: sist matet, gi mat, vann og filter' },
             ].map(w => (
                 <div
                     key={w.type}

@@ -1,0 +1,430 @@
+/* ===== Katteflis (PetTile): kattemater + kattefontene ===== */
+
+.pet-tile,
+.pet-expanded {
+    --pet-food: #d9a05b;
+    --pet-food-dark: #9a6a33;
+    --pet-food-light: #f2c58a;
+    --pet-water: #38bdf8;
+    --pet-warn: var(--color-warning, #f59e0b);
+    --pet-ok: #34d399;
+    --pet-line: rgba(255, 255, 255, 0.4);
+}
+
+@keyframes pet-wave { to { transform: translateX(-36px); } }
+@keyframes pet-blink { 50% { opacity: 0.5; } }
+@keyframes pet-drop {
+    0% { transform: translateY(-5px); opacity: 0; }
+    30% { opacity: 1; }
+    100% { transform: translateY(6px); opacity: 0; }
+}
+@keyframes pet-bob { 50% { transform: translateY(-2px); } }
+
+/* ── Figurene ── */
+.pet-fig { flex-shrink: 0; }
+.pet-lid { fill: var(--pet-line); }
+.pet-hop { fill: rgba(255, 255, 255, 0.05); stroke: var(--pet-line); stroke-width: 2; }
+.pet-kib path { fill: var(--pet-food); }
+.pet-kib circle { fill: var(--pet-food-dark); }
+.pet-base { fill: #2a3350; stroke: var(--pet-line); stroke-width: 2; }
+.pet-bowl-hole { fill: var(--color-bg-primary, #0a0e1a); }
+.pet-bowl circle { fill: var(--pet-food); }
+.pet-kd { fill: var(--pet-food-light); opacity: 0; }
+
+.pet-water-box { flex-shrink: 0; }
+.pet-water { position: relative; width: 48px; height: 56px; transform-origin: 0 0; }
+.pet-sp { position: absolute; left: 14px; top: 2px; stroke: var(--pet-water); animation: pet-bob 1.6s ease-in-out infinite; }
+.pet-tank {
+    position: absolute;
+    left: 6px;
+    top: 17px;
+    width: 36px;
+    height: 36px;
+    box-sizing: border-box;
+    border: 2px solid var(--pet-line);
+    border-radius: 10px;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.05);
+}
+.pet-lvl { position: absolute; left: 0; right: 0; bottom: 0; height: 70%; transition: height 0.6s ease; }
+.pet-wv { display: block; height: 100%; animation: pet-wave 3.2s linear infinite; }
+.pet-wv path { fill: var(--pet-water); opacity: 0.8; }
+
+/* Tilstander (settes på halvdelen / hero-raden) */
+.is-feeding .pet-kd { animation: pet-drop 0.7s linear infinite; }
+.is-empty .pet-hop { stroke: var(--pet-warn); stroke-dasharray: 4 3; }
+.is-empty .pet-kib,
+.is-empty .pet-bowl,
+.is-low .pet-sp,
+.is-off .pet-sp,
+.is-gone .pet-sp { display: none; }
+.is-empty .pet-fig,
+.is-low .pet-fig { animation: pet-blink 2.4s ease-in-out infinite; }
+.is-low .pet-tank { border-color: var(--pet-warn); border-style: dashed; }
+.is-low .pet-lvl { height: 14%; }
+.is-low .pet-wv,
+.is-off .pet-wv,
+.is-gone .pet-wv { animation: none; }
+.is-off .pet-lvl { opacity: 0.5; }
+.is-gone .pet-fig { opacity: 0.4; }
+
+@media (prefers-reduced-motion: reduce) {
+    .pet-sp, .pet-wv, .pet-fig, .is-feeding .pet-kd { animation: none; }
+    .is-feeding .pet-kd { opacity: 1; }
+}
+
+/* ── Kompakt ── */
+.pet-tile {
+    container-type: inline-size;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 8px;
+    min-width: 0;
+}
+
+.pet-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 24px;
+}
+.pet-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 0.8125rem;
+    font-weight: 500;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.pet-title svg { flex-shrink: 0; }
+.pet-warn { color: var(--pet-warn); flex-shrink: 0; }
+
+.pet-none {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    text-align: center;
+    font-size: 0.8125rem;
+    color: var(--color-text-tertiary);
+}
+
+.pet-halves { flex: 1; display: flex; gap: 6px; min-width: 0; }
+.pet-half {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    text-align: center;
+}
+.pet-half-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; max-width: 100%; }
+.pet-half-label { display: none; font-size: 0.6875rem; color: var(--color-text-secondary); }
+.pet-main {
+    font-size: 0.9375rem;
+    font-weight: 700;
+    line-height: 1.15;
+    color: var(--color-text-primary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* Stablet (smal flis): underteksten får bryte over to linjer i stedet for å kuttes */
+.pet-sub {
+    font-size: 0.6875rem;
+    line-height: 1.2;
+    color: var(--color-text-secondary);
+}
+.pet-main.is-warn,
+.pet-sub.is-warn { color: var(--pet-warn); }
+.pet-half.is-gone .pet-main,
+.pet-half.is-gone .pet-sub { color: var(--color-text-tertiary); }
+
+/* Smaleste flis (én kolonne på mobil): «Nok vann» skal få plass på én linje */
+@container (max-width: 139px) {
+    .pet-halves { gap: 4px; }
+    .pet-main { font-size: 0.8125rem; }
+}
+
+/* To kolonner bred: figuren til venstre, teksten til høyre */
+@container (min-width: 290px) {
+    .pet-halves { gap: 12px; }
+    .pet-half { flex-direction: row; justify-content: flex-start; gap: 10px; text-align: left; }
+    .pet-half-text { gap: 1px; }
+    .pet-half-label { display: block; }
+    .pet-main { font-size: 1.125rem; }
+    .pet-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
+/* ── Utvidet ── */
+.pet-expanded {
+    container-type: inline-size;
+    align-self: stretch;
+    width: 100%;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    color: var(--color-text-primary);
+    text-align: left;
+}
+
+.pet-x-head { display: flex; align-items: center; gap: 14px; padding-right: 56px; }
+.pet-x-badge {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.pet-x-head > div { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pet-x-head h2 { margin: 0; font-size: 1.375rem; line-height: 1.2; font-weight: 700; }
+.pet-x-head span:not(.pet-x-badge) { font-size: 0.875rem; line-height: 1.3; color: var(--color-text-secondary); }
+
+.pet-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(245, 158, 11, 0.12);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+}
+.pet-banner > svg { color: var(--pet-warn); flex-shrink: 0; margin-top: 1px; }
+.pet-banner > div { display: flex; flex-direction: column; gap: 2px; }
+.pet-banner strong { font-size: 0.9375rem; color: var(--pet-warn); }
+.pet-banner span { font-size: 0.8125rem; line-height: 1.35; color: var(--color-text-secondary); }
+
+.pet-cards { display: flex; gap: 16px; align-items: stretch; }
+.pet-card {
+    flex: 1;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 16px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+.pet-card-title {
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--color-text-secondary);
+}
+
+.pet-hero { display: flex; align-items: center; gap: 14px; }
+.pet-hero-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.pet-hero-label { font-size: 0.75rem; color: var(--color-text-secondary); }
+.pet-hero-main { font-size: 2.125rem; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.pet-hero-main.is-text { font-size: 1.625rem; line-height: 1.1; }
+.pet-hero-main.is-warn { color: var(--pet-warn); }
+.pet-hero-sub { font-size: 0.8125rem; line-height: 1.3; color: var(--color-text-secondary); }
+
+/* Dagens matinger på en linje 00–24 */
+.pet-day { display: flex; flex-direction: column; gap: 6px; }
+.pet-day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.8125rem; }
+.pet-line { position: relative; height: 24px; }
+.pet-line-track,
+.pet-line-past { position: absolute; left: 0; top: 9px; height: 6px; border-radius: 3px; }
+.pet-line-track { right: 0; background: rgba(255, 255, 255, 0.1); }
+.pet-line-past { background: rgba(255, 255, 255, 0.2); }
+.pet-line-now { position: absolute; top: 1px; width: 2px; height: 22px; margin-left: -1px; border-radius: 1px; background: var(--color-text-primary); }
+.pet-dot {
+    position: absolute;
+    top: 2px;
+    width: 20px;
+    height: 20px;
+    margin-left: -10px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: var(--pet-food);
+    border: 2px solid #161d31;
+    color: #1a1205;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 16px;
+    text-align: center;
+}
+.pet-line-axis { display: flex; justify-content: space-between; font-size: 0.6875rem; color: var(--color-text-tertiary); font-variant-numeric: tabular-nums; }
+.pet-yesterday { font-size: 0.75rem; color: var(--color-text-tertiary); }
+
+/* Knapper */
+.pet-expanded button { font-family: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.pet-expanded button:disabled { opacity: 0.45; cursor: default; }
+.pet-btn {
+    height: 48px;
+    padding: 0 18px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    background: transparent;
+    color: var(--color-text-primary);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+.pet-btn.is-food { background: var(--pet-food); border-color: var(--pet-food); color: #1a1205; }
+.pet-btn.is-water { background: var(--pet-water); border-color: var(--pet-water); color: #06202c; }
+.pet-pump { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.14); }
+
+.pet-feed { display: flex; align-items: center; gap: 12px; }
+.pet-feed > .pet-btn { flex: 1; min-width: 0; }
+.pet-stepper { display: flex; align-items: center; gap: 6px; }
+.pet-stepper button {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--color-text-primary);
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1;
+}
+.pet-stepper span { width: 72px; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.pet-stepper strong { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pet-stepper small { font-size: 0.75rem; color: var(--color-text-secondary); }
+
+.pet-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px;
+    border-radius: 12px;
+    background: rgba(217, 160, 91, 0.12);
+    border: 1px solid rgba(217, 160, 91, 0.45);
+}
+.pet-confirm strong { font-size: 0.9375rem; font-weight: 600; }
+.pet-confirm > div { display: flex; gap: 8px; }
+.pet-confirm .pet-btn { flex: 1; height: 44px; }
+
+.pet-feeding {
+    height: 48px;
+    box-sizing: border-box;
+    padding: 0 16px;
+    border-radius: 999px;
+    background: rgba(217, 160, 91, 0.16);
+    border: 1px solid rgba(217, 160, 91, 0.45);
+    color: var(--pet-food-light);
+    font-size: 0.9375rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.pet-note { font-size: 0.8125rem; line-height: 1.35; color: var(--pet-warn); }
+
+.pet-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pet-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.06);
+    font-size: 0.75rem;
+    color: var(--color-text-secondary);
+    white-space: nowrap;
+}
+.pet-chip i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.pet-chip.is-ok { color: var(--pet-ok); }
+.pet-chip.is-warn { color: var(--pet-warn); }
+
+/* Filter og rengjøring */
+.pet-bars { display: flex; flex-direction: column; gap: 12px; }
+.pet-bar { display: flex; flex-direction: column; gap: 6px; }
+.pet-bar-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 0.8125rem; }
+.pet-bar-head span:last-child { color: var(--color-text-secondary); }
+.pet-bar-head span.is-due { color: var(--pet-warn); }
+.pet-bar-track { height: 8px; border-radius: 999px; overflow: hidden; background: rgba(255, 255, 255, 0.08); }
+.pet-bar-fill { height: 100%; border-radius: 999px; background: var(--pet-water); }
+.pet-bar-fill.is-due { background: var(--pet-warn); }
+
+/* Indikatorlys og lyd */
+.pet-extras {
+    box-sizing: border-box;
+    padding: 14px 16px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    display: flex;
+    gap: 16px;
+}
+.pet-extras > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.pet-row { display: flex; gap: 8px; }
+.pet-toggle {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: transparent;
+    color: var(--color-text-primary);
+    font-size: 0.875rem;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.pet-toggle i {
+    position: relative;
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.18);
+    transition: background 0.15s;
+}
+.pet-toggle i::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--color-text-primary);
+    transition: left 0.15s;
+}
+.pet-toggle i.is-on { background: var(--pet-warn); }
+.pet-toggle i.is-on::after { left: 20px; }
+.pet-seg {
+    flex: 1;
+    min-width: 0;
+    height: 44px;
+    padding: 0 4px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: transparent;
+    color: var(--color-text-primary);
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+.pet-seg.is-on { background: rgba(245, 158, 11, 0.22); border-color: rgba(245, 158, 11, 0.6); }
+
+/* Smal modal (mobil): kortene under hverandre */
+@container (max-width: 560px) {
+    .pet-cards,
+    .pet-extras { flex-direction: column; }
+    .pet-hero-main { font-size: 1.875rem; }
+}

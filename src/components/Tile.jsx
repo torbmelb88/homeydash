@@ -38,6 +38,7 @@ import WaterHeaterTile from './TileContent/WaterHeaterTile';
 import DoorControlTile from './TileContent/DoorControlTile';
 import AirFryerTile from './TileContent/AirFryerTile';
 import AirfryerHaTile from './TileContent/AirfryerHaTile';
+import PetTile from './TileContent/PetTile';
 import KeypadTile from './TileContent/KeypadTile';
 import VacuumTile from './TileContent/VacuumTile';
 import LawnMowerTile from './TileContent/LawnMowerTile';
@@ -228,7 +229,7 @@ const Tile = ({ tile, onEdit, onDelete, onResize, isVisible = true, extraRows = 
     const middleImage = MIDDLE_BEST_TYPES.includes(type) ? findProductImage(device, tile.settings, settings, productManifest, 'best') : null;
     const hasProductImage = !!cornerImage && !(middleImage && middleImage.id === cornerImage.id);
     // Flistyper som selv viser produktbildet i utvidet visning (hero-ikon byttet ut i flisen)
-    const EXPANDED_SELF_IMAGE = ['irrigation', 'ev-charger', 'vehicle', 'appliance', 'fan', 'light', 'hierarchy', 'weather', 'light-panel', 'outdoor-temp', 'keypad', 'diffuser', 'airfryer'];
+    const EXPANDED_SELF_IMAGE = ['irrigation', 'ev-charger', 'vehicle', 'appliance', 'fan', 'light', 'hierarchy', 'weather', 'light-panel', 'outdoor-temp', 'keypad', 'diffuser', 'airfryer', 'pet'];
     const showExpandedChip = hasProductImage && !isWidget && !EXPANDED_SELF_IMAGE.includes(type);
 
     const handleTileClick = (e) => {
@@ -242,7 +243,7 @@ const Tile = ({ tile, onEdit, onDelete, onResize, isVisible = true, extraRows = 
             return;
         }
 
-        if (type === 'thermostat' || type === 'light' || type === 'switch' || type === 'multi-light' || type === 'cleaning' || type === 'fan' || type === 'trash' || type === 'postal' || type === 'ev-charger' || type === 'hierarchy' || type === 'water-heater' || type === 'weather' || type === 'keypad' || type === 'vacuum' || type === 'lawn-mower' || type === 'irrigation' || type === 'appliance' || type === 'intercom' || type === 'light-panel' || type === 'outdoor-temp' || type === 'vehicle' || type === 'printer' || (type === 'airfryer' && device?.capabilities.includes('homey_airfryer'))) {
+        if (type === 'thermostat' || type === 'light' || type === 'switch' || type === 'multi-light' || type === 'cleaning' || type === 'fan' || type === 'trash' || type === 'postal' || type === 'ev-charger' || type === 'hierarchy' || type === 'water-heater' || type === 'weather' || type === 'keypad' || type === 'vacuum' || type === 'lawn-mower' || type === 'irrigation' || type === 'appliance' || type === 'intercom' || type === 'light-panel' || type === 'outdoor-temp' || type === 'pet' || type === 'vehicle' || type === 'printer' || (type === 'airfryer' && device?.capabilities.includes('homey_airfryer'))) {
             setIsExpanded(true);
         }
     };
@@ -302,6 +303,7 @@ const Tile = ({ tile, onEdit, onDelete, onResize, isVisible = true, extraRows = 
             case 'presence': return <PresenceTile {...props} />;
             case 'light-panel': return <LightPanelTile {...props} onContentUpdate={updateSize} />;
             case 'outdoor-temp': return <OutdoorTempTile {...props} />;
+            case 'pet': return <PetTile {...props} />;
             case 'printer': return <PrinterTile {...props} />;
             default: return <div className="tile-content">Unknown type</div>;
         }
@@ -411,7 +413,7 @@ const Tile = ({ tile, onEdit, onDelete, onResize, isVisible = true, extraRows = 
                             maxWidth: 'none',
                             maxHeight: 'none',
                             borderRadius: '1.5rem',
-                        } : (type === 'thermostat' || type === 'ev-charger' || type === 'vehicle' || type === 'vacuum' || type === 'water-heater' || type === 'outdoor-temp') ? {
+                        } : (type === 'thermostat' || type === 'ev-charger' || type === 'vehicle' || type === 'vacuum' || type === 'water-heater' || type === 'outdoor-temp' || type === 'pet') ? {
                             minWidth: 'min(760px, 95vw)',
                         } : type === 'printer' ? {
                             minWidth: 'min(860px, 95vw)',

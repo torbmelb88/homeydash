@@ -256,6 +256,17 @@ export function bootstrapDemo() {
             setState(entityId, service === 'lock' ? 'locked' : 'unlocked');
         } else if (domain === 'number') {
             setState(entityId, data.value);
+            // Kattemater: mate-tallet ER mateknappen – materen melder fra noen sekunder etterpå
+            if (entityId === 'number.cat_feeder_manual_feed') {
+                const portions = Number(data.value);
+                setTimeout(() => {
+                    const at = new Date();
+                    world.history['event.cat_feeder_fed'].push({ s: at.toISOString(), lu: at.getTime() / 1000, a: { event_type: 'fed', portions } });
+                    world.history['sensor.cat_feeder_last_feed'].push({ s: String(portions), lu: at.getTime() / 1000 });
+                    setState('sensor.cat_feeder_last_feed', portions);
+                    setState('event.cat_feeder_fed', at.toISOString(), { portions });
+                }, 3000);
+            }
         } else if (domain === 'select' || domain === 'input_select') {
             setState(entityId, data.option);
         } else if (domain === 'water_heater') {
@@ -290,6 +301,10 @@ export function bootstrapDemo() {
         const start = new Date(startTime).getTime();
         const end = new Date(endTime).getTime();
         if (!e || isNaN(start) || isNaN(end) || end <= start) return { [entityId]: [] };
+        if (world.history?.[entityId]) {
+            // Første rad = tilstanden ved vindusstart, slik HA svarer
+            return { [entityId]: [{ s: 'unknown', lu: start / 1000 }, ...world.history[entityId].filter(r => r.lu * 1000 >= start && r.lu * 1000 <= end)] };
+        }
 
         const v = parseFloat(e.state);
         if (isNaN(v)) {

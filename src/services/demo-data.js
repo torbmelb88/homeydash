@@ -32,6 +32,13 @@ const E = (entity_id, state, attributes = {}) => ({
 const baseUrl = import.meta.env.BASE_URL || '/';
 
 export const buildDemoWorld = () => {
+    // Kattematerens logg: i går morges og kveld, og i dag morges (aldri fram i tid)
+    const dayAt = (daysAgo, h, m) => { const d = new Date(); d.setDate(d.getDate() - daysAgo); d.setHours(h, m, 0, 0); return d.getTime(); };
+    const catFeeds = [
+        { at: dayAt(1, 7, 30), portions: 2 },
+        { at: dayAt(1, 17, 10), portions: 3 },
+        { at: Math.min(dayAt(0, 7, 25), Date.now() - 40 * 60000), portions: 2 },
+    ];
     const list = [
         // ── Lys (standalone) ─────────────────────────────────────────────
         E('light.stue_taklys', 'on', { friendly_name: 'Taklys stue', brightness: 200, color_temp_kelvin: 3200 }),
@@ -265,6 +272,23 @@ export const buildDemoWorld = () => {
         E('sensor.diffuser_rssi', '100', { friendly_name: 'WiFi-signal', unit_of_measurement: '%' }),
         E('select.diffuser_room_size', 'Medium', { friendly_name: 'Romstørrelse', options: ['Small', 'Medium', 'Large', 'Extra large'] }),
 
+        // ── Katt (composites: demo-cat-feeder / demo-cat-fountain, Cleverio via tuya_local) ──
+        E('number.cat_feeder_manual_feed', '2', { friendly_name: 'Kattemat Manuell mating', min: 1, max: 20, step: 1 }),
+        E('sensor.cat_feeder_last_feed', '2', { friendly_name: 'Kattemat Siste mating', unit_of_measurement: 'portions' }),
+        E('event.cat_feeder_fed', new Date(catFeeds[catFeeds.length - 1].at).toISOString(), { friendly_name: 'Kattemat Mating', event_type: 'fed', portions: 2 }),
+        E('binary_sensor.cat_feeder_problem', 'off', { friendly_name: 'Kattemat Problem', device_class: 'problem', fault_code: 0, description: 'OK' }),
+        E('sensor.cat_feeder_battery', '90', { friendly_name: 'Kattemat Batteri', device_class: 'battery', unit_of_measurement: '%', capacity: '99%' }),
+        E('binary_sensor.cat_feeder_charging', 'off', { friendly_name: 'Kattemat Lader', device_class: 'battery_charging' }),
+        E('binary_sensor.cat_feeder_plug', 'on', { friendly_name: 'Kattemat Strømtilkobling', device_class: 'plug' }),
+        E('binary_sensor.cat_feeder_power', 'on', { friendly_name: 'Kattemat Strøm', device_class: 'power' }),
+        E('light.cat_feeder_indicator', 'off', { friendly_name: 'Kattemat Indikatorlys' }),
+        E('number.cat_feeder_volume', '100', { friendly_name: 'Kattemat Volum', min: 0, max: 100, step: 100 / 3, unit_of_measurement: '%' }),
+        E('switch.cat_fountain', 'on', { friendly_name: 'Kattefontene' }),
+        E('light.cat_fountain_indicator', 'off', { friendly_name: 'Kattefontene Indikatorlys' }),
+        E('sensor.cat_fountain_water_level', '1', { friendly_name: 'Kattefontene Vannivå' }),
+        E('sensor.cat_fountain_filter_life', '25920', { friendly_name: 'Kattefontene Filterlevetid', unit_of_measurement: 'min', device_class: 'duration' }),
+        E('sensor.cat_fountain_pump_cleaning_in', '69120', { friendly_name: 'Kattefontene Pumperengjøring om', unit_of_measurement: 'min', device_class: 'duration' }),
+
         // ── Renovasjon (standalone, virtuell composite via prefix) ───────
         E('sensor.demo_min_renovasjon_food', isoDate(2), { friendly_name: 'Matavfall', fraction_name: 'Matavfall', days_until: 2, next_collection: isoDate(2) }),
         E('sensor.demo_min_renovasjon_paper', isoDate(2), { friendly_name: 'Papir', fraction_name: 'Papir', days_until: 2, next_collection: isoDate(2) }),
@@ -295,6 +319,8 @@ export const buildDemoWorld = () => {
         { id: 'demo-printer', name: '3D-printer', manufacturer: 'Bambu Lab', model: 'P2S', identifiers: [['bambu_lab', 'demo-printer']] },
         { id: 'demo-printer-ams', name: '3D-printer AMS', manufacturer: 'Bambu Lab', model: 'AMS 2 Pro', via_device_id: 'demo-printer', identifiers: [['bambu_lab', 'demo-printer-ams']] },
         { id: 'demo-diffuser', name: 'Diffuser', manufacturer: 'Rituals Cosmetics', model: 'The Perfume Genie 2.0', identifiers: [['rituals_perfume_genie', 'demo-diffuser']] },
+        { id: 'demo-cat-feeder', name: 'Kattemat', manufacturer: 'Cleverio', model: 'PF100', identifiers: [['tuya_local', 'demo-cat-feeder']] },
+        { id: 'demo-cat-fountain', name: 'Kattefontene', manufacturer: 'Cleverio', model: 'PW100', identifiers: [['tuya_local', 'demo-cat-fountain']] },
     ];
 
     const entityToDevice = {};
@@ -309,6 +335,8 @@ export const buildDemoWorld = () => {
         else if (obj.startsWith('printer_ams_')) entityToDevice[eid] = 'demo-printer-ams';
         else if (obj.startsWith('printer_')) entityToDevice[eid] = 'demo-printer';
         else if (obj.startsWith('diffuser_')) entityToDevice[eid] = 'demo-diffuser';
+        else if (obj.startsWith('cat_feeder_')) entityToDevice[eid] = 'demo-cat-feeder';
+        else if (obj === 'cat_fountain' || obj.startsWith('cat_fountain_')) entityToDevice[eid] = 'demo-cat-fountain';
     });
 
     const AREA = {
@@ -324,10 +352,16 @@ export const buildDemoWorld = () => {
         const dev = entityToDevice[eid];
         entityToArea[eid] = dev === 'demo-charger' || dev === 'demo-mower' || dev === 'demo-car' || dev === 'demo-kona' ? 'Ute'
             : dev === 'demo-printer' || dev === 'demo-printer-ams' ? 'Kontor'
-            : dev === 'demo-diffuser' ? 'Stue' : 'Vaskerom';
+            : dev === 'demo-diffuser' || dev === 'demo-cat-feeder' || dev === 'demo-cat-fountain' ? 'Stue' : 'Vaskerom';
     });
 
-    return { entities, entityToDevice, deviceRegistry, entityToArea };
+    // Ferdig historikk for entiteter der en syntetisk kurve ikke gir mening (mate-hendelsene)
+    const history = {
+        'event.cat_feeder_fed': catFeeds.map(f => ({ s: new Date(f.at).toISOString(), lu: f.at / 1000, a: { event_type: 'fed', portions: f.portions } })),
+        'sensor.cat_feeder_last_feed': catFeeds.map(f => ({ s: String(f.portions), lu: f.at / 1000 })),
+    };
+
+    return { entities, entityToDevice, deviceRegistry, entityToArea, history };
 };
 
 // ── Ferdig oppsatt demo-dashboard ────────────────────────────────────────
@@ -363,6 +397,7 @@ export const DEMO_TILES = [
     { id: 'dt-utetemp', pageId: 'demo-hjem', type: 'sensor', size: '1x1', deviceId: 'sensor.ute_temperatur' },
     { id: 'dt-fukt', pageId: 'demo-hjem', type: 'sensor', size: '1x1', deviceId: 'sensor.stue_fuktighet' },
     { id: 'dt-diffuser', pageId: 'demo-hjem', type: 'diffuser', size: '1x1', deviceId: 'composite:demo-diffuser', settings: {} },
+    { id: 'dt-katt', pageId: 'demo-hjem', type: 'pet', size: '1x1', settings: {} },
     {
         id: 'dt-hierarki', pageId: 'demo-hjem', type: 'hierarchy', size: '2x2',
         settings: {

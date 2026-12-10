@@ -721,7 +721,8 @@ class HassAPI {
         return this.sendCommand({ type: 'config/config_entries/list' });
     }
 
-    async getHistory(entityId, startTime, endTime = new Date()) {
+    /** `attributes: true` tar med attributtene per rad (`a`) – f.eks. porsjoner på en mate-hendelse. */
+    async getHistory(entityId, startTime, endTime = new Date(), { attributes = false } = {}) {
         const startISO = startTime instanceof Date ? startTime.toISOString() : startTime;
         const endISO = endTime instanceof Date ? endTime.toISOString() : endTime;
 
@@ -730,7 +731,7 @@ class HassAPI {
             start_time: startISO,
             end_time: endISO,
             entity_ids: [entityId],
-            no_attributes: true
+            no_attributes: !attributes
         });
     }
 

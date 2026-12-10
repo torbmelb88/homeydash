@@ -10,6 +10,8 @@ export function getDeviceType(device) {
     if (caps.includes('homey_vacuum') || device.settings?.compositeType === 'vacuum') return 'vacuum';
     if (caps.includes('homey_lawn_mower') || device.settings?.compositeType === 'lawn_mower') return 'lawn-mower';
     if (caps.includes('homey_irrigation') || device.settings?.compositeType === 'irrigation') return 'irrigation';
+    // Kattemater og kattefontene vises samlet i katteflisen (widget-typen `pet`)
+    if (caps.includes('homey_pet_feeder') || caps.includes('homey_pet_fountain')) return 'pet';
     if (caps.includes('homey_airfryer') || device.settings?.compositeType === 'airfryer') return 'airfryer';
     if (caps.includes('homey_diffuser') || device.settings?.compositeType === 'diffuser') return 'diffuser';
     if (device.settings?.compositeType === 'waste_collection' || caps.some(c => c.startsWith('waste_'))) return 'trash';
