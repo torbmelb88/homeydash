@@ -31,7 +31,7 @@ export function ClimateBadge({ device, status, mode, large = false, imageChoice 
 
 // Ett kort på klimasiden. Venstre del (merke + navn) åpner utvidet visning; høyre del er
 // −/+ (termostater), «Slå på» (av) eller fyllingsgrad + Boost (bereder).
-export default function ClimateCard({ device, meter, lm, floorSensors: floorSensorsIn, name, ctl, settings, selected, onOpen }) {
+export default function ClimateCard({ device, meter, lm, floorSensors: floorSensorsIn, roomReadings, name, ctl, settings, selected, onOpen }) {
     const kind = kindOf(device);
     const mode = ctl.capOf(device, 'thermostat_mode');
     const target = ctl.targetOf(device);
@@ -46,6 +46,12 @@ export default function ClimateCard({ device, meter, lm, floorSensors: floorSens
     const heatText = kind === 'wh' && settings.showSmartHeat !== false ? heatCardText(smartHeatView(device, lm)) : null;
     // Varmegulv: gulv- og romføler side om side, med den termostaten regulerer mot fremhevet
     const floorSensors = status.na ? null : floorSensorsIn;
+    // Ekstra sensorer i rommet (roomReadingsOf): den fremhevede først og i hvit skrift, prikk på
+    // den enheten regulerer mot. Uten ekstra sensorer vises gulvtermostatens to følere som før.
+    const readings = status.na ? null : roomReadings;
+    const sensorLine = readings
+        ? readings.card.map(r => ({ key: r.key, label: r.label, temp: r.temp, lit: !!r.primary, inUse: r.inUse }))
+        : floorSensors?.sensors.map(s => ({ key: s.key, label: s.label, temp: s.temp, lit: s.active, inUse: s.active }));
 
     let sub;
     if (status.na) sub = 'Utilgjengelig';
@@ -119,7 +125,7 @@ export default function ClimateCard({ device, meter, lm, floorSensors: floorSens
                 min={min}
                 max={max}
                 pending={ctl.isPending(device)}
-                caption={floorSensors?.ref}
+                caption={readings ? readings.caption : floorSensors?.ref}
                 onStep={(dir) => ctl.stepTarget(device, dir)}
             />
         );
@@ -141,11 +147,11 @@ export default function ClimateCard({ device, meter, lm, floorSensors: floorSens
             ) : <ClimateBadge device={device} status={status} mode={mode} imageChoice={settings.productImages?.[keyOf(device)]} />}
             <div className="climate-card-name">
                 <strong>{name}</strong>
-                {floorSensors ? (
+                {sensorLine?.length ? (
                     <div className="climate-card-sensors">
-                        {floorSensors.sensors.map(s => (
-                            <span key={s.key} className={s.active ? 'is-active' : ''}>
-                                {s.active && floorSensors.sensors.length > 1 && <i aria-hidden="true" />}
+                        {sensorLine.map(s => (
+                            <span key={s.key} className={s.lit ? 'is-active' : ''}>
+                                {s.inUse && sensorLine.length > 1 && <i aria-hidden="true" />}
                                 {s.label} {formatTemp(s.temp)}°
                             </span>
                         ))}

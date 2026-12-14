@@ -1341,6 +1341,157 @@
 
 .climate-fs.is-heating .climate-fs-cable { stroke: var(--climate-heat); }
 
+/* ── Ekstra sensorer i rommet (RoomSection.jsx, ekstra bånd i FloorSection, innstillingene) ── */
+/* Mobil: navnekolonnen har plass til to målinger – resten står i utvidet visning */
+.climate-page--mobile .climate-card-sensors > span:nth-child(n+3) { display: none; }
+
+.temp-stepper-caption {
+    max-width: 7.5em;
+    margin-left: auto;
+    margin-right: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Bånd med to linjer: navn (+ «i bruk») og luftfuktighet / forklaring under */
+.climate-fs-band.is-extra,
+.climate-fs-band.is-unit {
+    height: auto;
+    min-height: 58px;
+    padding-top: 9px;
+    padding-bottom: 9px;
+    box-sizing: border-box;
+}
+
+.climate-fs-band.is-extra + .climate-fs-band { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+
+.climate-fs-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.climate-fs-text > span {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+}
+
+.climate-fs-text small {
+    font-size: 0.74rem;
+    font-weight: 500;
+    color: var(--color-text-tertiary);
+}
+
+.climate-fs-label > svg { flex-shrink: 0; }
+
+/* Varmepumpens innedel øverst i rommet: farges mens den varmer/kjøler */
+.climate-fs-band.is-unit {
+    background: rgba(255, 255, 255, 0.02);
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.16);
+}
+
+.climate-fs-band.is-unit.is-active { background: rgba(255, 255, 255, 0.05); }
+.climate-rs.is-heating .climate-fs-band.is-unit { background: rgba(251, 146, 60, 0.13); }
+.climate-rs.is-cooling .climate-fs-band.is-unit { background: rgba(56, 189, 248, 0.12); }
+.climate-rs.is-heating .climate-fs-band.is-unit .climate-fs-label > svg { color: var(--climate-heat); }
+.climate-rs.is-cooling .climate-fs-band.is-unit .climate-fs-label > svg { color: var(--climate-cool); }
+
+/* Innstillingene: ruta «Sensorer i rommet» per enhet (RoomSensorsSettings.jsx) */
+.climate-rset {
+    flex: 1 1 100%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 10px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.climate-rset-title {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--color-text-secondary);
+}
+
+.climate-rset-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto 32px;
+    align-items: center;
+    gap: 2px 10px;
+}
+
+.climate-rset-row input[type="text"] {
+    min-width: 0;
+    padding: 6px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg-secondary);
+    color: var(--color-text-primary);
+    font-size: 0.9rem;
+}
+
+.climate-rset-row > b {
+    min-width: 3.2em;
+    text-align: right;
+    font-size: 0.9rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.climate-rset-fixed {
+    grid-column: span 2;
+    font-size: 0.9rem;
+    color: var(--color-text-primary);
+}
+
+.climate-rset-row label.checkbox-row { font-size: 0.85rem; white-space: nowrap; }
+
+.climate-rset-row .icon-btn { width: 32px; height: 32px; }
+.climate-rset-row .icon-btn svg { width: 16px; height: 16px; }
+
+.climate-rset-row > small {
+    grid-column: 1 / -1;
+    font-size: 0.72rem;
+    color: var(--color-text-tertiary);
+    overflow-wrap: anywhere;
+}
+
+.climate-rset-suggest {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.85rem;
+    color: var(--color-text-secondary);
+}
+
+.climate-rset-suggest > span { min-width: 0; }
+.climate-rset-suggest b { color: var(--color-text-primary); font-weight: 600; }
+
+.climate-rset-suggest .btn {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 10px;
+    min-height: 0;
+    font-size: 0.82rem;
+}
+
+.climate-rset .hint { margin: 0; }
+
+/* Smal modal (mobil): «På kortet» får egen linje, så navnefeltet får plass til navnet */
+@media (max-width: 520px) {
+    .climate-rset-row { grid-template-columns: minmax(0, 1fr) auto 32px; }
+    .climate-rset-row label.checkbox-row { grid-column: 1 / -1; grid-row: 2; }
+    .climate-rset-row > small { grid-row: 3; }
+}
+
 /* ── Ventilasjon (kind 'vent': VentDetail.jsx + kortet) ───────────────────────────────────── */
 :root {
     --climate-air: #2dd4bf;

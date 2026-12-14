@@ -5,6 +5,7 @@ import MiniPowerGraph from '../TileContent/MiniPowerGraph';
 import { ClimateBadge } from './ClimateCard';
 import SmartHeat from './SmartHeat';
 import FloorSection from './FloorSection';
+import RoomSection from './RoomSection';
 import VentDetail from './VentDetail';
 import { modeIcon } from './climateIcons';
 import {
@@ -52,7 +53,7 @@ function OptionChips({ device, capId, ctl }) {
 }
 
 // Utvidet visning for én enhet på klimasiden. Innholdet bygges av det enheten faktisk har.
-export default function ClimateDetail({ device, devices, meter, lm, floorSensors, name, ctl, settings, onClose }) {
+export default function ClimateDetail({ device, devices, meter, lm, floorSensors, roomReadings, name, ctl, settings, onClose }) {
     const kind = kindOf(device);
     const caps = device.capabilitiesObj || {};
     const mode = ctl.capOf(device, 'thermostat_mode');
@@ -169,7 +170,12 @@ export default function ClimateDetail({ device, devices, meter, lm, floorSensors
     const humidity = caps.measure_humidity?.value;
     const floorTemp = caps['measure_temperature.floor']?.value;
     // Varmegulv: rom- og gulvføler som tverrsnitt, med føleren termostaten regulerer mot merket
-    // (`floorSensors` kommer fra ClimatePage → floorSensorsOf)
+    // (`floorSensors` kommer fra ClimatePage → floorSensorsOf). Har rommet fått ekstra sensorer
+    // (`roomReadings`, roomReadingsOf), tegnes de i samme figur – for varmepumper i RoomSection.
+    const room = status.na ? null : roomReadings;
+    const figure = !!floorSensors || !!room;
+    const sensorInUse = floorSensors?.modeText
+        || (room?.inUse && (room.followMe ? `${room.inUse.label} (Follow Me)` : room.inUse.label));
     const extraSwitches = (device.capabilities || []).filter(c => c.startsWith('climate_switch.'));
 
     return (
@@ -179,11 +185,13 @@ export default function ClimateDetail({ device, devices, meter, lm, floorSensors
                 <div className="climate-hero">
                     <div className="climate-hero-label">{floorSensors?.targetLabel || 'Ønsket temperatur'}</div>
                     {stepper}
-                    {floorSensors && <FloorSection sensors={floorSensors} heating={status.active} off={status.off} />}
+                    {floorSensors
+                        ? <FloorSection sensors={floorSensors} readings={room} heating={status.active} off={status.off} />
+                        : room && <RoomSection readings={room} tone={status.tone} active={status.active && status.tone !== 'fan'} off={status.off} />}
                     <div className="climate-hero-now">
-                        {!floorSensors && current != null && <span>Nå <b>{formatTemp(current)}°</b></span>}
-                        {!floorSensors && floorTemp != null && <span>Gulv <b>{formatTemp(floorTemp)}°</b></span>}
-                        {humidity != null && <span>Fukt <b>{Math.round(humidity)} %</b></span>}
+                        {!figure && current != null && <span>Nå <b>{formatTemp(current)}°</b></span>}
+                        {!figure && floorTemp != null && <span>Gulv <b>{formatTemp(floorTemp)}°</b></span>}
+                        {!room && humidity != null && <span>Fukt <b>{Math.round(humidity)} %</b></span>}
                         <span className={status.active ? `tone-${status.tone}` : ''}>
                             {status.label}{status.active && power > 10 ? ` · ${formatPower(power)}` : ''}
                         </span>
@@ -236,7 +244,7 @@ export default function ClimateDetail({ device, devices, meter, lm, floorSensors
 
                 <Stats label={meter ? `Forbruk · ${meter.name}` : 'Forbruk og målinger'} items={[
                     { label: 'Effekt nå', value: power != null ? formatPower(power) : null },
-                    { label: 'Føler i bruk', value: floorSensors?.modeText || null },
+                    { label: 'Føler i bruk', value: sensorInUse || null },
                     { label: 'Utedel', value: caps['measure_temperature.outdoor'] ? `${formatTemp(caps['measure_temperature.outdoor'].value)}°` : null },
                     { label: 'I dag', value: readings.energy_daily != null ? `${num(readings.energy_daily)} kWh` : null },
                     { label: 'Denne måneden', value: kwhKr('energy_monthly', 'cost_monthly') },

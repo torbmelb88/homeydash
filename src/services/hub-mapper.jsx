@@ -1693,7 +1693,12 @@ export const applyEntityUpdateToDevice = (device, entityState) => {
                 if (value && value !== 'unknown' && value !== 'unavailable') addCap('sensor_mode', value, null, 'string');
             } else if (domain === 'sensor') {
                 const val = parseFloat(value);
-                if (obj.includes('outdoor_temp') || obj.endsWith('_outdoor_temperature')) {
+                if (obj.endsWith('_follow_me_temperature')) {
+                    // Romtemperaturen pumpa får tilsendt (Midea Follow Me). Brukes av klimasiden
+                    // til å finne hvilken romsensor pumpa styrer etter (roomReadingsOf).
+                    addCap('measure_temperature.follow_me', isNaN(val) ? null : val, '°C');
+                    updatedDevice.capabilitiesObj['measure_temperature.follow_me'].title = 'Follow Me-temperatur';
+                } else if (obj.includes('outdoor_temp') || obj.endsWith('_outdoor_temperature')) {
                     addCap('measure_temperature.outdoor', isNaN(val) ? 0 : val, '°C');
                 } else if (obj.includes('indoor_temp') || obj.endsWith('_indoor_temperature')) {
                     addCap('measure_temperature', isNaN(val) ? 0 : val, '°C');

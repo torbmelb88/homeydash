@@ -7,9 +7,11 @@ import { CheckboxRow, ShowOptionsGroup } from './SettingsControls';
 import ProductImagePicker from './ProductImagePicker';
 import ClimateCard from './climate/ClimateCard';
 import ClimateDetail from './climate/ClimateDetail';
+import RoomSensorsSettings from './climate/RoomSensorsSettings';
 import useClimateControl from '../hooks/useClimateControl';
 import {
-    buildClimateSections, climateStatus, defaultNameOf, findPowerDevice, floorSensorsOf, formatPower, formatTemp, isPowerCandidate, isWaterHeater, keyOf, kindOf, powerCapOf,
+    buildClimateSections, climateStatus, defaultNameOf, findPowerDevice, floorSensorsOf, formatPower, formatTemp, isPowerCandidate, isTempSensor, isWaterHeater, keyOf, kindOf, powerCapOf,
+    roomReadingsOf, sensorTitle, supportsRoomSensors,
 } from '../services/climate';
 import { findLoadManager } from '../services/load-manager';
 import { haId, OUTDOOR_SHADE_TEMPERATURE } from '../services/ha-entities';
@@ -40,7 +42,7 @@ export default function ClimatePage({ page }) {
     const [showSettings, setShowSettings] = useState(false);
     const [openKey, setOpenKey] = useState(null);
 
-    const settings = page.climateSettings || {};
+    const settings = useMemo(() => page.climateSettings || {}, [page.climateSettings]);
     const sections = useMemo(() => buildClimateSections(devices, settings), [devices, settings]);
     const all = useMemo(() => sections.flatMap(s => s.devices), [sections]);
     const ctl = useClimateControl(api, all, settings);
@@ -64,6 +66,12 @@ export default function ClimatePage({ page }) {
         [all, devices]
     );
 
+    // Ekstra temperatursensorer i rommet (settings.roomSensors): deviceId → roomReadingsOf
+    const roomReadings = useMemo(
+        () => Object.fromEntries(all.filter(supportsRoomSensors).map(d => [d.id, roomReadingsOf(d, devices, settings, floorSensors[d.id])])),
+        [all, devices, settings, floorSensors]
+    );
+
     const openDevice = openKey ? all.find(d => keyOf(d) === openKey) : null;
     // Utvidet visning portaleres til <body> på små skjermer — lukk den når siden ikke vises
     useEffect(() => {
@@ -84,7 +92,7 @@ export default function ClimatePage({ page }) {
     const outdoor = settings.showOutdoor !== false ? outdoorTempOf(devices, all) : null;
 
     const detail = openDevice && (
-        <ClimateDetail device={openDevice} devices={devices} meter={meters[openDevice.id]} lm={loadManagers[openDevice.id]} floorSensors={floorSensors[openDevice.id]} name={nameOf(openDevice)} ctl={ctl} settings={settings} onClose={() => setOpenKey(null)} />
+        <ClimateDetail device={openDevice} devices={devices} meter={meters[openDevice.id]} lm={loadManagers[openDevice.id]} floorSensors={floorSensors[openDevice.id]} roomReadings={roomReadings[openDevice.id]} name={nameOf(openDevice)} ctl={ctl} settings={settings} onClose={() => setOpenKey(null)} />
     );
 
     return (
@@ -130,6 +138,7 @@ export default function ClimatePage({ page }) {
                                             meter={meters[d.id]}
                                             lm={loadManagers[d.id]}
                                             floorSensors={floorSensors[d.id]}
+                                            roomReadings={roomReadings[d.id]}
                                             name={nameOf(d)}
                                             ctl={ctl}
                                             settings={settings}
@@ -201,6 +210,12 @@ function ClimateDevicesSettings({ settings, devices, onChange }) {
         .sort((a, b) => (a.zone || 'Ø').localeCompare(b.zone || 'Ø', 'nb') || a.name.localeCompare(b.name, 'nb')),
     [devices]);
 
+    // Kandidater til ekstra romsensor: alle temperatursensorer, sortert rom → navn (uten rom sist)
+    const tempSensors = useMemo(() => devices
+        .filter(isTempSensor)
+        .sort((a, b) => (a.zoneName || 'Ø').localeCompare(b.zoneName || 'Ø', 'nb') || sensorTitle(a).localeCompare(sensorTitle(b), 'nb')),
+    [devices]);
+
     if (sections.length === 0) return <p className="hint">Fant ingen klimaenheter.</p>;
 
     return sections.map(s => (
@@ -269,6 +284,15 @@ function ClimateDevicesSettings({ settings, devices, onChange }) {
                                                 <option key={m.key} value={m.key}>{m.zone ? `[${m.zone}] ` : ''}{m.name} ({m.key})</option>
                                             ))}
                                         </select>
+                                    )}
+                                    {supportsRoomSensors(d) && (
+                                        <RoomSensorsSettings
+                                            device={d}
+                                            devices={devices}
+                                            tempSensors={tempSensors}
+                                            settings={settings}
+                                            onChange={(cfg) => setMapValue('roomSensors', key, cfg)}
+                                        />
                                     )}
                                 </div>
                             )}

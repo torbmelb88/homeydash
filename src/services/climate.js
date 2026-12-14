@@ -48,6 +48,8 @@ export const kindOf = (d) => {
 
 export const defaultNameOf = (d) => (isWaterHeater(d) ? 'Bereder' : (d.zoneName || d.name));
 
+const asNum = (v) => { const n = typeof v === 'number' ? v : parseFloat(v); return isNaN(n) ? null : n; };
+
 // ── Følerne på en gulvtermostat (des 2026) ──────────────────────────────────────────────────
 // Gulvtermostatene har innebygd romføler og (oftest) gulvføler, og regulerer mot én av dem.
 // Ønsket temperatur gjelder DEN føleren – 35° på badet er gulvet, 25° på toalettet er rommet.
@@ -78,7 +80,6 @@ const SENSOR_TARGET = { floor: 'Ønsket gulvtemperatur', room: 'Ønsket romtempe
 // ikke melder noen av følerne (varmepumper, andre termostater).
 export function floorSensorsOf(d, devices = []) {
     const caps = d?.capabilitiesObj || {};
-    const asNum = (v) => { const n = typeof v === 'number' ? v : parseFloat(v); return isNaN(n) ? null : n; };
     // Namron har følerne på samme HA-enhet som termostaten (capabilities fra hub-mapper). Heatit
     // Z-TRM3 får derimot hver føler på sin EGEN registry-enhet («Romføler», «Gulvføler», «Ekstern
     // føler») og er derfor ikke med i termostatens composite – de slås opp som frittstående
@@ -124,6 +125,148 @@ export function floorSensorsOf(d, devices = []) {
             : use === 'external' ? (floorLimit ? 'Ekstern føler med gulvgrense' : 'Ekstern føler')
                 : use === 'room' ? (floorLimit ? 'Romføler med gulvgrense' : 'Romføler')
                     : null,
+    };
+}
+
+// ── Ekstra temperatursensorer i rommet (des 2026) ───────────────────────────────────────────
+// Varmepumpens egen føler sitter i varmlufta oppunder taket og viser ofte flere grader for mye
+// (Stue: 26° mot 25° på klimasensoren, Kjellerstue: 24° mot 20,7°). I innstillingene kan en
+// varmepumpe eller et varmegulv derfor få en eller flere av rommets andre sensorer:
+//   settings.roomSensors[keyOf(enhet)] = {
+//     sensors: [{ id: 'sensor.living_room_climate_temperature', name: 'Rom', card: false }],
+//     ownName: 'Pumpe',   // navnet på enhetens egen måling (ikke gulvtermostater med Gulv/Rom)
+//     ownCard: false,     // false = egen måling vises ikke på kortet
+//     primary: '',        // fremhevet på kortet: '' = første sensor, 'own' eller en sensor-id
+//     control: '',        // varmepumper: hva pumpa styrer etter. '' = automatisk, 'own', sensor-id
+//   }
+// «Fremhevet» er den som står først og i hvit skrift. «I bruk» (prikken) er måleren enheten
+// regulerer mot. Midea-pumpene på Soverom, Gjesterom og Barnerom får romtemperaturen fra en
+// sensor via Follow Me (ESPHome sender den hvert 30. s), og `current_temperature` er da den
+// samme målingen avrundet til hele grader – pumpas «egen» måling skjules for de enhetene.
+export const supportsRoomSensors = (d) => { const k = kindOf(d); return k === 'hp' || k === 'floor'; };
+
+const OWN_LABEL = { hp: 'Pumpe', floor: 'Termostat' };
+export const ownSensorLabel = (d) => OWN_LABEL[kindOf(d)] || 'Enhet';
+
+// Målinger som ikke er romtemperatur: brikketemperatur, batteri, utedel, ønsket temperatur …
+const NOT_ROOM_TEMP = /(device_temperature|battery|outdoor|cpu|chip|processor|follow_me|setpoint|target|liquid|floor_temperature|external_temperature)/;
+
+// Temperatursensorer som kan velges (også de som hører til en composite, f.eks. tilstedeværelse-
+// sensoren på toalettet)
+export const isTempSensor = (x) =>
+    (x.entityId || '').startsWith('sensor.') && x.attributes?.device_class === 'temperature' &&
+    x.capabilitiesObj?.measure_temperature !== undefined && !NOT_ROOM_TEMP.test(x.entityId.split('.')[1] || '');
+
+const tempOfSensor = (s) => asNum(s?.capabilitiesObj?.measure_temperature?.value ?? s?.state);
+
+// «Klimasensor Temperatur»: mange sensorer heter bare «Temperatur», så HA-enhetens navn settes foran
+export const sensorTitle = (x) => {
+    const name = x?.name || x?.entityId || '';
+    const dev = x?.product?.haName || '';
+    return dev && !name.toLowerCase().includes(dev.toLowerCase()) ? `${dev} ${name}` : name;
+};
+
+// Spesialenheter (printer, airfryer, bil …) har også temperaturer, men ikke romtemperatur
+const SPECIAL_DEVICE = /^(homey_|laundry$|smart_plug_appliance$)/;
+
+// Forslag: klimasensorer i samme rom som ikke er lagt til ennå. En klimasensor kjennes på at den
+// også måler luftfuktighet (sensor.<x>_temperature + sensor.<x>_humidity) – det holder
+// brikketemperaturer i lamper og plugger utenfor. Klimaenhetenes egne følere foreslås ikke.
+export function suggestedRoomSensors(devices, d, settings = {}) {
+    if (!d.zoneName) return [];
+    const used = new Set((settings.roomSensors?.[keyOf(d)]?.sensors || []).map(s => s.id));
+    const prefixes = devices.filter(isClimateDevice).map(c => `${keyOf(c).split('.')[1] || ''}_`).filter(p => p.length > 1);
+    return devices.filter(x => {
+        if (!isTempSensor(x) || x.zoneName !== d.zoneName || used.has(x.entityId) || tempOfSensor(x) == null) return false;
+        const obj = x.entityId.split('.')[1] || '';
+        if (!obj.endsWith('_temperature') || prefixes.some(p => obj.startsWith(p))) return false;
+        const humidityId = `sensor.${obj.replace(/_temperature$/, '_humidity')}`;
+        if (!devices.some(h => h.entityId === humidityId)) return false;
+        const owner = devices.find(c => c.entityIds?.includes(x.entityId));
+        return !owner?.capabilities?.some(c => SPECIAL_DEVICE.test(c));
+    });
+}
+
+// «Klimasensor Vegg Temperatur» på Barnerom → «Vegg»; uten noe særnavn → «Rom» (eller «Sensor»
+// når gulvtermostaten allerede har en «Rom»)
+export function defaultSensorName(sensor, d, taken = []) {
+    let s = ` ${sensor?.name || ''} `;
+    for (const word of ['klimasensor', 'temperatursensor', 'temperature', 'temperatur', 'sensor', d?.zoneName]) {
+        if (word) s = s.replace(new RegExp(`\\s${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?=\\s)`, 'gi'), ' ');
+    }
+    const used = taken.map(t => String(t || '').toLowerCase());
+    let base = s.replace(/\s+/g, ' ').trim() || 'Rom';
+    if (base === 'Rom' && used.includes('rom')) base = 'Sensor';
+    let name = base;
+    for (let n = 2; used.includes(name.toLowerCase()); n++) name = `${base} ${n}`;
+    return name;
+}
+
+// Alle målingene for én enhet. → null når enheten ikke har fått ekstra sensorer, ellers
+// { own[], extras[], primary, inUse, followMe, card[], caption }
+// Hver måling: { key, own, label, temp, humidity, card, inUse, primary, mirror, source }
+// `fs` = floorSensorsOf(enhet) for gulvtermostater (da er Gulv og Rom enhetens egne målinger).
+export function roomReadingsOf(d, devices = [], settings = {}, fs = null) {
+    const cfg = settings.roomSensors?.[keyOf(d)];
+    if (!cfg?.sensors?.length) return null;
+    const kind = kindOf(d);
+    const caps = d.capabilitiesObj || {};
+    const find = (id) => devices.find(x => x.id === id || x.entityId === id);
+    const ownCard = cfg.ownCard !== false;
+
+    const own = fs
+        ? fs.sensors.map(s => ({ key: s.key, own: true, label: s.label, temp: s.temp, humidity: null, card: ownCard, inUse: !!s.active }))
+        : [{
+            key: 'own', own: true, label: cfg.ownName?.trim() || ownSensorLabel(d), card: ownCard, inUse: true,
+            temp: asNum(caps.measure_temperature?.value), humidity: asNum(caps.measure_humidity?.value),
+        }];
+
+    const extras = cfg.sensors.map(s => {
+        const sensor = find(s.id);
+        const hum = s.id.endsWith('_temperature') ? find(s.id.replace(/_temperature$/, '_humidity')) : null;
+        return {
+            key: s.id, own: false, label: s.name?.trim() || defaultSensorName(sensor, d), card: s.card !== false, inUse: false,
+            temp: tempOfSensor(sensor), humidity: asNum(hum?.capabilitiesObj?.measure_humidity?.value),
+            source: sensor ? sensorTitle(sensor) : s.id,
+        };
+    });
+
+    // Hva varmepumpa styrer etter. Automatisk: har pumpa en Follow Me-temperatur i HA (Barnerom:
+    // mal-sensor som bytter mellom Seng om natta og Vegg om dagen), er det sensoren som viser
+    // samme tall akkurat nå. Viser to sensorer det samme, tas den første – tallet er likt uansett.
+    let followMe = false;
+    if (kind === 'hp' && !fs) {
+        let ctrl = null;
+        if (cfg.control && cfg.control !== 'own') ctrl = extras.find(e => e.key === cfg.control) || null;
+        else if (!cfg.control) {
+            const fm = asNum(caps['measure_temperature.follow_me']?.value);
+            if (fm != null) ctrl = extras.find(e => e.temp != null && Math.abs(e.temp - fm) < 0.05) || null;
+        }
+        if (ctrl) {
+            ctrl.inUse = true;
+            own[0].inUse = false;
+            own[0].mirror = true; // samme måling som sensoren, bare avrundet
+            followMe = true;
+        }
+    }
+
+    const all = [...own, ...extras];
+    const usable = (r) => !!r && r.temp != null && !r.mirror;
+    const inUse = all.find(r => r.inUse) || null;
+    const ownMain = own.find(o => o.inUse) || own[0];
+    let primary = cfg.primary === 'own' ? (usable(ownMain) ? ownMain : inUse)
+        : cfg.primary ? extras.find(e => e.key === cfg.primary)
+            : extras.find(e => usable(e) && e.card);
+    // Sensoren er borte eller utilgjengelig → fall tilbake på enhetens egen måling
+    if (!usable(primary)) primary = [ownMain, inUse, ...extras].find(usable) || null;
+    if (primary) primary.primary = true;
+
+    return {
+        own, extras, primary, inUse, followMe,
+        // Kortet: den fremhevede først, så den enheten styrer etter, så resten (mobil viser to)
+        card: [primary, inUse, ...all].filter((r, i, list) => list.indexOf(r) === i && usable(r) && (r.primary || r.card)),
+        // Under ønsket temperatur: måleren temperaturen gjelder («rom», «pumpe», «gulv»)
+        caption: fs ? fs.ref : (inUse?.label || '').toLowerCase(),
     };
 }
 

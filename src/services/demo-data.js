@@ -61,6 +61,9 @@ export const buildDemoWorld = () => {
         // ── Sensorer (standalone) ────────────────────────────────────────
         E('sensor.ute_temperatur', '13.4', { friendly_name: 'Ute', device_class: 'temperature', unit_of_measurement: '°C' }),
         E('sensor.stue_fuktighet', '42', { friendly_name: 'Luftfuktighet stue', device_class: 'humidity', unit_of_measurement: '%' }),
+        // Klimasensor nede i rommet: vises sammen med varmepumpa på Klima-siden (roomSensors)
+        E('sensor.stue_klima_temperature', '20.4', { friendly_name: 'Klimasensor Temperatur', device_class: 'temperature', unit_of_measurement: '°C' }),
+        E('sensor.stue_klima_humidity', '38', { friendly_name: 'Klimasensor Luftfuktighet', device_class: 'humidity', unit_of_measurement: '%' }),
         E('sensor.strommaler_effekt', '2450', { friendly_name: 'Strømmåler', device_class: 'power', unit_of_measurement: 'W' }),
         E('binary_sensor.entre_bevegelse', 'off', { friendly_name: 'Bevegelse entré', device_class: 'motion' }),
 
@@ -342,6 +345,7 @@ export const buildDemoWorld = () => {
     const AREA = {
         'light.stue_taklys': 'Stue', 'light.stue_gulvlampe': 'Stue', 'climate.stue_varmepumpe': 'Stue',
         'sensor.stue_fuktighet': 'Stue', 'cover.stue_markise': 'Stue',
+        'sensor.stue_klima_temperature': 'Stue', 'sensor.stue_klima_humidity': 'Stue',
         'light.kjokken_benkelys': 'Kjøkken',
         'climate.soverom_panelovn': 'Soverom',
         'binary_sensor.entre_bevegelse': 'Entré',
@@ -377,7 +381,10 @@ export const DEMO_PAGES = [
     { id: 'demo-hjem', name: 'Hjem', icon: 'Home', pageType: 'tile', tiles: [] },
     { id: 'demo-maskiner', name: 'Maskiner', icon: 'WashingMachine', pageType: 'tile', tiles: [] },
     { id: 'demo-lys', name: 'Lys', icon: 'Lightbulb', pageType: 'lights', tiles: [], lightSettings: { mode: 'areas', tabs: [{ id: 't1', name: '1. etasje', groupIds: ['zone:Stue'] }, { id: 't2', name: 'Kjøkken', groupIds: ['zone:Kjøkken'] }] } },
-    { id: 'demo-klima', name: 'Klima', icon: 'Thermometer', pageType: 'climate', tiles: [] },
+    {
+        id: 'demo-klima', name: 'Klima', icon: 'Thermometer', pageType: 'climate', tiles: [],
+        climateSettings: { roomSensors: { 'climate.stue_varmepumpe': { sensors: [{ id: 'sensor.stue_klima_temperature', name: 'Rom' }] } } },
+    },
     { id: 'demo-biler', name: 'Biler', icon: 'Car', pageType: 'vehicles', tiles: [] },
 ];
 
