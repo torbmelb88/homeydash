@@ -343,6 +343,14 @@ function ClimatePageSettingsModal({ settings, devices, onClose, onSave }) {
                                 onChange={(key, checked) => handleChange({ [key]: checked })}
                             />
                             <ShowOptionsGroup
+                                title="Utvidet visning"
+                                options={[
+                                    { key: 'showHistory', label: 'Vis historikk (grafer for temperatur, CO₂ og effekt)', def: true },
+                                ]}
+                                values={local}
+                                onChange={(key, checked) => handleChange({ [key]: checked })}
+                            />
+                            <ShowOptionsGroup
                                 title="Bereder"
                                 options={[
                                     { key: 'showSmartHeat', label: 'Vis smartvarme (Strømstyring sin plan for natta)', def: true },

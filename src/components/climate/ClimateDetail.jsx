@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { X, Flame, MonitorOff, Check } from 'lucide-react';
 import TempStepper from '../TempStepper';
-import MiniPowerGraph from '../TileContent/MiniPowerGraph';
 import { ClimateBadge } from './ClimateCard';
 import SmartHeat from './SmartHeat';
 import FloorSection from './FloorSection';
 import RoomSection from './RoomSection';
 import VentDetail from './VentDetail';
+import ClimateHistory from './ClimateHistory';
 import { modeIcon } from './climateIcons';
 import {
     CLIMATE_KINDS, MODE_LABELS, climateStatus, formatPower, formatTemp, keyOf, kindOf, limitsOf, meterReadings, modesOf, optionLabel, optionsOf, powerCapOf,
 } from '../../services/climate';
+import { historySpecOf } from '../../services/climate-history';
 
 const num = (v, decimals = 1) => (v == null || isNaN(v) ? '–' : Number(v).toFixed(decimals).replace('.', ','));
 
@@ -72,6 +73,12 @@ export default function ClimateDetail({ device, devices, meter, lm, floorSensors
         return parts.length ? parts.join(' · ') : null;
     };
     const kindLabel = CLIMATE_KINDS.find(k => k.kind === kind)?.single;
+    // Historikk: hovedmålingen (den fremhevede temperaturen, tanken eller CO₂) og effekten
+    const historySpec = settings.showHistory !== false ? historySpecOf(device, {
+        kind, meter, target, fs: floorSensors, room: status.na ? null : roomReadings,
+        co2Control: kind === 'vent' && !!ctl.capOf(device, 'vent_co2_control'),
+    }) : null;
+    const history = historySpec && <ClimateHistory key={keyOf(device)} spec={historySpec} />;
     // Ventilasjon: produsent og modell i undertittelen («Ventilasjon · Arida Venti 160»)
     const modelLabel = kind === 'vent' ? [device.product?.manufacturer, device.product?.model].filter(Boolean).join(' ') : null;
 
@@ -107,7 +114,7 @@ export default function ClimateDetail({ device, devices, meter, lm, floorSensors
         </div>
     );
 
-    if (kind === 'vent') return <>{header}<VentDetail device={device} ctl={ctl} status={status} /></>;
+    if (kind === 'vent') return <>{header}<VentDetail device={device} ctl={ctl} status={status} history={history} /></>;
 
     if (kind === 'wh') {
         const fill = caps.fill_level?.value;
@@ -143,6 +150,8 @@ export default function ClimateDetail({ device, devices, meter, lm, floorSensors
                             </div>
                         </Group>
                     )}
+
+                    {history}
 
                     <Stats label="Forbruk" items={[
                         { label: 'Effekt nå', value: power != null ? formatPower(power) : null },
@@ -242,6 +251,8 @@ export default function ClimateDetail({ device, devices, meter, lm, floorSensors
                     </Group>
                 )}
 
+                {history}
+
                 <Stats label={meter ? `Forbruk · ${meter.name}` : 'Forbruk og målinger'} items={[
                     { label: 'Effekt nå', value: power != null ? formatPower(power) : null },
                     { label: 'Føler i bruk', value: sensorInUse || null },
@@ -251,11 +262,6 @@ export default function ClimateDetail({ device, devices, meter, lm, floorSensors
                     { label: 'Forrige måned', value: kwhKr('energy_prev_month', 'cost_prev_month') },
                     { label: 'Hittil i år', value: kwhKr('energy_ytd', 'cost_ytd') },
                 ]} />
-
-                {/* Effektgraf siste 6 t (HA: grafen slår opp på entity-id, ikke composite-id) */}
-                {power != null && powerCap?.entity_id && (
-                    <MiniPowerGraph stacked deviceId={powerCap.entity_id} currentValue={power} unit="W" title="Effekt siste 6 timer" />
-                )}
             </div>
         </>
     );

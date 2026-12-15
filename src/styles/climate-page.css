@@ -1806,3 +1806,272 @@
 }
 
 .vent-mini b.is-pending { color: var(--color-accent-primary); }
+
+/* ── Historikk i utvidet visning (ClimateHistory, des 2026) ─────────────────────────────────
+   To kort med samme tidsakse: hovedmålingen som linje og effekten som søyler. Tegneflaten
+   måles i JS (ResizeObserver), så bredder og plasseringer settes inline i px. */
+
+.climate-hist {
+    /* Flaten bak kortene: panelets bakgrunn + kortets 4 % hvitt. Brukes rundt prikker og
+       merkelapper så linja ikke går gjennom dem. */
+    --climate-hist-surface: #1e2436;
+    --climate-hist-bar: #d58c11;
+}
+
+.climate-hist-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.climate-hist-top > label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--color-text-tertiary);
+}
+
+.climate-hist-seg {
+    display: flex;
+    gap: 2px;
+    padding: 2px;
+    border-radius: 13px;
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.climate-hist-seg button {
+    width: 56px;
+    height: 40px;
+    border: 0;
+    border-radius: 11px;
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.climate-hist-seg button.is-on {
+    background: rgba(var(--primary-rgb), 0.16);
+    box-shadow: inset 0 0 0 1px var(--color-accent-primary);
+    color: var(--color-text-primary);
+}
+
+.climate-hist-card {
+    padding: 12px 12px 8px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.04);
+}
+
+.climate-hist-card.is-bars { padding-bottom: 12px; }
+
+.climate-hist-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.climate-hist-name {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    font-size: 0.9rem;
+    font-weight: 600;
+}
+
+.climate-hist-name svg { flex-shrink: 0; color: var(--color-text-tertiary); }
+.climate-hist-name.is-power svg { color: var(--color-accent-primary); }
+
+.climate-hist-val {
+    font-size: 1.44rem;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+}
+
+.climate-hist-sub {
+    margin-top: 4px;
+    font-size: 0.74rem;
+    line-height: 15px;
+    color: var(--color-text-tertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.climate-hist-sub b { font-weight: 600; color: #e2e8f0; }
+
+.climate-hist-plot {
+    position: relative;
+    margin-top: 6px;
+}
+
+.climate-hist-plot svg {
+    position: absolute;
+    left: 0;
+    top: 0;
+    overflow: visible;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.climate-hist-grid { stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; }
+.climate-hist-grid.is-strong { stroke: rgba(255, 255, 255, 0.2); }
+.climate-hist-line { stroke: var(--color-text-primary); stroke-width: 2; }
+.climate-hist-other { stroke: var(--color-text-tertiary); stroke-width: 1.5; }
+.climate-hist-target { stroke: var(--color-text-secondary); stroke-width: 1.5; stroke-dasharray: 6 4; stroke-linecap: butt; opacity: 0.8; }
+.climate-hist-bars { fill: var(--climate-hist-bar); stroke: none; }
+.climate-hist-bars.is-picked { fill: #fde68a; }
+
+.climate-hist-ytick,
+.climate-hist-xtick {
+    position: absolute;
+    font-size: 10.5px;
+    line-height: 12px;
+    color: var(--color-text-tertiary);
+    white-space: nowrap;
+    pointer-events: none;
+}
+
+.climate-hist-mark {
+    position: absolute;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+}
+
+.climate-hist-mark i,
+.climate-hist-dot {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 2px solid var(--climate-hist-surface);
+    background: var(--color-text-primary);
+    pointer-events: none;
+}
+
+.climate-hist-mark i { left: -6px; top: -6px; }
+
+.climate-hist-mark b {
+    position: absolute;
+    transform: translateX(-50%);
+    padding: 0 3px;
+    border-radius: 4px;
+    background: var(--climate-hist-surface);
+    white-space: nowrap;
+    font-size: 10.5px;
+    line-height: 13px;
+    font-weight: 600;
+    color: #e2e8f0;
+}
+
+.climate-hist-xh {
+    position: absolute;
+    width: 1px;
+    background: rgba(255, 255, 255, 0.5);
+    pointer-events: none;
+}
+
+.climate-hist-xh.is-dim { opacity: 0.5; }
+
+/* Fangflaten ligger over hele tegneflaten. pan-y: loddrett rulling av arket går gjennom */
+.climate-hist-hit {
+    position: absolute;
+    left: 0;
+    top: 0;
+    touch-action: pan-y;
+    cursor: crosshair;
+}
+
+.climate-hist-empty {
+    position: absolute;
+    inset: 14px 0 18px;
+    display: grid;
+    place-items: center;
+    font-size: 0.78rem;
+    color: var(--color-text-tertiary);
+}
+
+.climate-hist-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    min-height: 30px;
+    font-size: 0.75rem;
+    color: var(--color-text-secondary);
+}
+
+.climate-hist-legend.has-chips { min-height: 44px; }
+
+.climate-hist-key {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.climate-hist-key i.is-line {
+    width: 16px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--color-text-primary);
+}
+
+.climate-hist-key i.is-target {
+    width: 16px;
+    height: 0;
+    border-top: 1.5px dashed var(--color-text-secondary);
+    opacity: 0.8;
+}
+
+.climate-hist-also {
+    margin-left: auto;
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px 8px;
+    color: var(--color-text-tertiary);
+}
+
+.climate-hist-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    height: 40px;
+    padding: 0 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: transparent;
+    color: var(--color-text-secondary);
+    font: inherit;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.climate-hist-chip i {
+    width: 14px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--color-text-tertiary);
+    opacity: 0.45;
+}
+
+.climate-hist-chip.is-on {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.4);
+    color: var(--color-text-primary);
+}
+
+.climate-hist-chip.is-on i { opacity: 1; }

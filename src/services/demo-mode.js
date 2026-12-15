@@ -296,18 +296,60 @@ export function bootstrapDemo() {
     };
 
     // Syntetisk historikk: plausibel døgnkurve rundt nåverdien
-    hassAPI.getHistory = async (entityId, startTime, endTime = new Date()) => {
+    // Rolig kurve som ender i verdien enheten viser nå (grafene på klimasiden)
+    const calm = (v, t, end, temp) => {
+        const h = t / 3600000;
+        const fade = Math.min(1, (end - t) / 3600000);
+        const val = temp
+            ? v + fade * (0.8 * Math.sin(h / 3.8) + 0.3 * Math.sin(h / 0.9))
+            : Math.max(0, v * (1 + fade * (0.5 * Math.sin(h / 1.7) - 0.2)));
+        return Math.round(val * 100) / 100;
+    };
+
+    // Statistikk: snitt per 5 min for alle entiteter med tallverdi
+    hassAPI.getStatistics = async (entityId, startTime, endTime = new Date()) => {
+        const e = hassAPI.entities[entityId];
+        const v = parseFloat(e?.state);
+        const start = new Date(startTime).getTime();
+        const end = new Date(endTime).getTime();
+        if (!e || isNaN(v) || !(end > start)) return {};
+        const unit = e.attributes?.unit_of_measurement;
+        // En effektmåler som står på 0 (berederen): varmet i natt mellom 01 og 04
+        const nightly = unit === 'W' && v < 1;
+        const step = 5 * 60 * 1000;
+        const rows = [];
+        for (let t = Math.ceil(start / step) * step; t + 2 * step <= end; t += step) {
+            const hour = new Date(t).getHours();
+            rows.push({ start: t, end: t + step, mean: nightly ? (hour >= 1 && hour < 4 ? 1750 : 0) : calm(v, t, end, unit === '°C') });
+        }
+        return { [entityId]: rows };
+    };
+
+    hassAPI.getHistory = async (entityId, startTime, endTime = new Date(), opts = {}) => {
         const e = hassAPI.entities[entityId];
         const start = new Date(startTime).getTime();
         const end = new Date(endTime).getTime();
         if (!e || isNaN(start) || isNaN(end) || end <= start) return { [entityId]: [] };
+        // Klimaentitet med attributter: nå-temperaturen svinger, ønsket ble endret én gang
+        const current = parseFloat(e.attributes?.current_temperature);
+        if (opts.attributes && !isNaN(current)) {
+            const target = parseFloat(e.attributes?.temperature);
+            const changed = end - 9 * 3600000;
+            const rows = [];
+            for (let t = start; t < end; t += 10 * 60 * 1000) {
+                rows.push({ s: e.state, lu: t / 1000, a: { current_temperature: calm(current, t, end, true), temperature: isNaN(target) ? null : (t < changed ? target - 1 : target) } });
+            }
+            rows.push({ s: e.state, lu: end / 1000, a: { current_temperature: current, temperature: isNaN(target) ? null : target } });
+            return { [entityId]: rows };
+        }
         if (world.history?.[entityId]) {
             // Første rad = tilstanden ved vindusstart, slik HA svarer
             return { [entityId]: [{ s: 'unknown', lu: start / 1000 }, ...world.history[entityId].filter(r => r.lu * 1000 >= start && r.lu * 1000 <= end)] };
         }
 
         const v = parseFloat(e.state);
-        if (isNaN(v)) {
+        // Tekst-tilstander og innstilte tall (settpunkt, grenser) står stille
+        if (isNaN(v) || /^(input_)?number\./.test(entityId)) {
             return { [entityId]: [{ s: e.state, lu: start / 1000 }, { s: e.state, lu: end / 1000 }] };
         }
         const points = [];

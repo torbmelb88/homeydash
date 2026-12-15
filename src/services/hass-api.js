@@ -735,6 +735,22 @@ class HassAPI {
         });
     }
 
+    /**
+     * Statistikk (snitt per periode) for entiteter med state_class – langt lettere enn rå historikk
+     * for sensorer som melder ofte. 5-minuttersverdiene finnes for de siste ca. 10 døgnene.
+     * Svar: { [entityId]: [{ start, end, mean }] } med tid i ms. Tom liste = ingen statistikk.
+     */
+    async getStatistics(entityId, startTime, endTime = new Date(), period = '5minute') {
+        return this.sendCommand({
+            type: 'recorder/statistics_during_period',
+            start_time: startTime instanceof Date ? startTime.toISOString() : startTime,
+            end_time: endTime instanceof Date ? endTime.toISOString() : endTime,
+            statistic_ids: [entityId],
+            period,
+            types: ['mean']
+        });
+    }
+
     scheduleReconnect() {
         if (this.reconnectTimer) return;
         // Visible page: retry every few seconds at most – a 30 s wait feels

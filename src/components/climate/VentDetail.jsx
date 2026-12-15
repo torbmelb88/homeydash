@@ -61,7 +61,8 @@ const Group = ({ label, children }) => (
 
 // Utvidet visning for ventilasjon (innholdet under hodet i ClimateDetail).
 // Bygges av det enheten faktisk har: boost, CO₂-styring, timer og ekstra-brytere er valgfrie.
-export default function VentDetail({ device, ctl, status }) {
+// `history` = Historikk-gruppen (CO₂-grafen), bygd i ClimateDetail.
+export default function VentDetail({ device, ctl, status, history }) {
     const caps = device.capabilitiesObj || {};
     const has = (capId) => device.capabilities?.includes(capId);
     const info = ventInfo(device, ctl.capOf);
@@ -205,6 +206,8 @@ export default function VentDetail({ device, ctl, status }) {
                     </div>
                 </Group>
             )}
+
+            {history}
 
             {(has('alarm_filter') || has('alarm_problem')) && (
                 <Group label="Status">

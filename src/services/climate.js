@@ -88,17 +88,22 @@ export function floorSensorsOf(d, devices = []) {
     const sibling = (suffix) => {
         if (!prefix) return null;
         const id = `sensor.${prefix}_${suffix}`;
-        const s = devices.find(x => x.id === id || x.entityId === id);
-        return s ? asNum(s.capabilitiesObj?.measure_temperature?.value ?? s.state) : null;
+        return devices.find(x => x.id === id || x.entityId === id) ? id : null;
     };
-    // 0 fra gulv-/ekstern føler = ingen føler tilkoblet
-    const read = (capId, suffix, zeroIsNone) => {
-        const v = asNum(caps[capId]?.value) ?? sibling(suffix);
+    // 0 fra gulv-/ekstern føler = ingen føler tilkoblet. `ids` = entiteten bak hver føler
+    // (historikken i utvidet visning hentes derfra).
+    const ids = {};
+    const read = (key, capId, suffix, zeroIsNone) => {
+        const own = asNum(caps[capId]?.value);
+        const id = own != null ? caps[capId]?.entity_id : sibling(suffix);
+        const s = own == null && id ? devices.find(x => x.id === id || x.entityId === id) : null;
+        const v = own ?? (s ? asNum(s.capabilitiesObj?.measure_temperature?.value ?? s.state) : null);
+        ids[key] = id || undefined;
         return zeroIsNone && v === 0 ? null : v;
     };
-    const room = read('measure_temperature.room', 'temperature', false);
-    const floor = read('measure_temperature.floor', 'floor_temperature', true);
-    const external = read('measure_temperature.external', 'external_temperature', true);
+    const room = read('room', 'measure_temperature.room', 'temperature', false);
+    const floor = read('floor', 'measure_temperature.floor', 'floor_temperature', true);
+    const external = read('external', 'measure_temperature.external', 'external_temperature', true);
     if (room == null && floor == null) return null;
 
     let mode = parseSensorMode(caps.sensor_mode?.value);
@@ -113,8 +118,11 @@ export function floorSensorsOf(d, devices = []) {
     const air = use === 'external' ? external : room;
 
     const sensors = [
-        floor != null && { key: 'floor', label: 'Gulv', temp: floor, active: use === 'floor' },
-        air != null && { key: 'room', label: use === 'external' ? 'Ekstern' : 'Rom', temp: air, active: use === 'room' || use === 'external' },
+        floor != null && { key: 'floor', label: 'Gulv', temp: floor, active: use === 'floor', entityId: ids.floor },
+        air != null && {
+            key: 'room', label: use === 'external' ? 'Ekstern' : 'Rom', temp: air, active: use === 'room' || use === 'external',
+            entityId: use === 'external' ? ids.external : ids.room,
+        },
     ].filter(Boolean);
 
     return {
@@ -204,7 +212,8 @@ export function defaultSensorName(sensor, d, taken = []) {
 
 // Alle målingene for én enhet. → null når enheten ikke har fått ekstra sensorer, ellers
 // { own[], extras[], primary, inUse, followMe, card[], caption }
-// Hver måling: { key, own, label, temp, humidity, card, inUse, primary, mirror, source }
+// Hver måling: { key, own, label, temp, humidity, card, inUse, primary, mirror, source,
+//                entityId, attr } – de to siste sier hvor historikken hentes (historySourceOf)
 // `fs` = floorSensorsOf(enhet) for gulvtermostater (da er Gulv og Rom enhetens egne målinger).
 export function roomReadingsOf(d, devices = [], settings = {}, fs = null) {
     const cfg = settings.roomSensors?.[keyOf(d)];
@@ -215,10 +224,11 @@ export function roomReadingsOf(d, devices = [], settings = {}, fs = null) {
     const ownCard = cfg.ownCard !== false;
 
     const own = fs
-        ? fs.sensors.map(s => ({ key: s.key, own: true, label: s.label, temp: s.temp, humidity: null, card: ownCard, inUse: !!s.active }))
+        ? fs.sensors.map(s => ({ key: s.key, own: true, label: s.label, temp: s.temp, humidity: null, card: ownCard, inUse: !!s.active, entityId: s.entityId }))
         : [{
             key: 'own', own: true, label: cfg.ownName?.trim() || ownSensorLabel(d), card: ownCard, inUse: true,
             temp: asNum(caps.measure_temperature?.value), humidity: asNum(caps.measure_humidity?.value),
+            ...historySourceOf(d, 'measure_temperature'),
         }];
 
     const extras = cfg.sensors.map(s => {
@@ -228,6 +238,7 @@ export function roomReadingsOf(d, devices = [], settings = {}, fs = null) {
             key: s.id, own: false, label: s.name?.trim() || defaultSensorName(sensor, d), card: s.card !== false, inUse: false,
             temp: tempOfSensor(sensor), humidity: asNum(hum?.capabilitiesObj?.measure_humidity?.value),
             source: sensor ? sensorTitle(sensor) : s.id,
+            entityId: s.id,
         };
     });
 
@@ -328,6 +339,19 @@ export function findPowerDevice(devices, d, settings = {}) {
 
 // Effekt for en enhet: tilknyttet måler foretrekkes (den måler hele apparatet på stikkontakten)
 export const powerCapOf = (d, meter) => meter?.capabilitiesObj?.measure_power || d.capabilitiesObj?.measure_power;
+
+// Hvor historikken for en capability hentes i HA: entiteten bak den, og attributtet når verdien
+// ligger på selve klimaentiteten (current_temperature / temperature). → { entityId, attr? } | null
+const CLIMATE_ATTR = { measure_temperature: 'current_temperature', target_temperature: 'temperature' };
+export function historySourceOf(d, capId) {
+    const cap = d?.capabilitiesObj?.[capId];
+    if (!cap) return null;
+    // Composite: capability-objektet husker entiteten. Frittstående HA-enhet: enheten ER entiteten.
+    const entityId = cap.entity_id || (d.settings?.isComposite ? null : d.entityId);
+    if (!entityId || !entityId.includes('.')) return null;
+    if (entityId.startsWith('climate.')) return CLIMATE_ATTR[capId] ? { entityId, attr: CLIMATE_ATTR[capId] } : null;
+    return { entityId };
+}
 
 // Energi- og kostnadstall. «Energikostnad»-integrasjonen legger måneds-/årssensorene på en EGEN
 // sensor-only HA-enhet («Outlet Kjellerstue Kostnad») som aldri blir composite, så de finnes
