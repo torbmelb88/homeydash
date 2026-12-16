@@ -45,6 +45,8 @@ const SettingsModal = ({ onClose }) => {
     // Etterfylling av kattemateren og kattefontenen
     const [petFoodPrompt, setPetFoodPrompt] = useState(settings.petFoodPromptEnabled !== false);
     const [petWaterPrompt, setPetWaterPrompt] = useState(settings.petWaterPromptEnabled !== false);
+    const [petFilterPrompt, setPetFilterPrompt] = useState(settings.petFilterPromptEnabled !== false);
+    const [petPumpPrompt, setPetPumpPrompt] = useState(settings.petPumpPromptEnabled !== false);
     const [gridColumns, setGridColumns] = useState(settings.gridColumns || 'auto');
     const [gridDensity, setGridDensity] = useState(settings.gridDensity || 'normal');
     const [status, setStatus] = useState('');
@@ -100,6 +102,8 @@ const SettingsModal = ({ onClose }) => {
             bladePromptEnabled: bladePrompt,
             petFoodPromptEnabled: petFoodPrompt,
             petWaterPromptEnabled: petWaterPrompt,
+            petFilterPromptEnabled: petFilterPrompt,
+            petPumpPromptEnabled: petPumpPrompt,
             gridColumns,
             gridDensity
         };
@@ -495,6 +499,20 @@ const SettingsModal = ({ onClose }) => {
                                 label="Kattefontene-popup («Er det fylt på vann?»)"
                                 checked={petWaterPrompt}
                                 onChange={setPetWaterPrompt}
+                            />
+                        </div>
+                        <div className="form-group">
+                            <CheckboxRow
+                                label="Kattefontene-popup («Er filteret byttet?»)"
+                                checked={petFilterPrompt}
+                                onChange={setPetFilterPrompt}
+                            />
+                        </div>
+                        <div className="form-group">
+                            <CheckboxRow
+                                label="Kattefontene-popup («Er pumpa rengjort?»)"
+                                checked={petPumpPrompt}
+                                onChange={setPetPumpPrompt}
                             />
                         </div>
                     </div>

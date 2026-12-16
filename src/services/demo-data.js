@@ -290,6 +290,8 @@ export const buildDemoWorld = () => {
         E('light.cat_fountain_indicator', 'off', { friendly_name: 'Kattefontene Indikatorlys' }),
         E('sensor.cat_fountain_water_level', '1', { friendly_name: 'Kattefontene Vannivå' }),
         E('sensor.cat_fountain_filter_life', '25920', { friendly_name: 'Kattefontene Filterlevetid', unit_of_measurement: 'min', device_class: 'duration' }),
+        E('button.cat_fountain_filter_reset', 'unknown', { friendly_name: 'Kattefontene Filter reset' }),
+        E('button.cat_fountain_pump_cleaning_reset', 'unknown', { friendly_name: 'Kattefontene Pump cleaning reset' }),
         E('sensor.cat_fountain_pump_cleaning_in', '69120', { friendly_name: 'Kattefontene Pumperengjøring om', unit_of_measurement: 'min', device_class: 'duration' }),
 
         // ── Renovasjon (standalone, virtuell composite via prefix) ───────

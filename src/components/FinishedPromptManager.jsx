@@ -2,13 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useHomey } from '../context/HomeyContext';
 import { storage } from '../services/storage';
 import { hassAPI } from '../services/hass-api';
-import { Utensils, Shirt, WashingMachine, Trash2, Scissors, Cat, Droplets } from 'lucide-react';
+import { Utensils, Shirt, WashingMachine, Trash2, Scissors, Cat, Droplets, Filter, Fan } from 'lucide-react';
 import FinishedPromptOverlay, { useFinishedPrompt } from './FinishedPromptOverlay';
 import { useApplianceState, findCycleDevice, nativeStateOf } from '../hooks/useApplianceState';
 import { getMachinePopupCfg, parseKeywords } from '../services/popup-settings';
 import useLedAlert from '../hooks/useLedAlert';
 import useRefillNeed from '../hooks/useRefillNeed';
-import { findPetDevice, isPetFeeder, isPetFountain, isFoodEmptyRow, isWaterLowRow, FOOD_REFILL_RULE, WATER_REFILL_RULE, petKey } from '../services/pet';
+import { findPetDevice, isPetFeeder, isPetFountain, isFoodEmptyRow, isWaterLowRow, FOOD_REFILL_RULE, WATER_REFILL_RULE, petKey, fountainState } from '../services/pet';
 
 /**
  * Global overvåker for «dynamiske fliser»: ferdig-popupen («Er den tømt?»)
@@ -371,18 +371,21 @@ const PET_PROMPTS = {
     },
 };
 
-const PetRefillWatcher = ({ device, kind }) => {
-    const { capId, isLow, rule, Icon, title, question } = PET_PROMPTS[kind];
-    const since = useRefillNeed(device.capabilitiesObj?.[capId]?.entity_id, isLow, rule);
-
-    // Jevnlig re-render så tidsvinduet (07–22) slår inn/ut uten ny HA-data
+// Jevnlig re-render så tidsvinduet (07–22) slår inn/ut uten ny HA-data
+const usePetWindow = () => {
     const [, setTick] = useState(0);
     useEffect(() => {
         const iv = setInterval(() => setTick(t => t + 1), 60 * 1000);
         return () => clearInterval(iv);
     }, []);
     const hour = new Date().getHours();
-    const inWindow = hour >= PET_PROMPT_START_HOUR && hour < PET_PROMPT_END_HOUR;
+    return hour >= PET_PROMPT_START_HOUR && hour < PET_PROMPT_END_HOUR;
+};
+
+const PetRefillWatcher = ({ device, kind }) => {
+    const { capId, isLow, rule, Icon, title, question } = PET_PROMPTS[kind];
+    const since = useRefillNeed(device.capabilitiesObj?.[capId]?.entity_id, isLow, rule);
+    const inWindow = usePetWindow();
 
     const { visible, acknowledge, snooze } = useFinishedPrompt({
         deviceId: `${kind}:${petKey(device)}`,
@@ -402,6 +405,64 @@ const PetRefillWatcher = ({ device, kind }) => {
             onSnooze={(min) => snooze(min)}
             snoozeMinutes={PET_SNOOZE_DEFAULT}
             snoozeOptions={PET_SNOOZE_OPTIONS}
+        />
+    );
+};
+
+// ── Kattefontene: filterbytte og rengjøring av pumpa ───────────────────
+// «Ja» nullstiller telleren i fontenen. Kvitteringen gjelder bare ut dagen: står telleren
+// fortsatt på 0 i morgen, virket ikke nullstillingen, og popupen kommer igjen.
+const FOUNTAIN_PROMPTS = {
+    petFilter: {
+        dueKey: 'filterDue', resetCap: 'filter_reset', Icon: Filter,
+        title: 'Filteret i kattefontenen må byttes', question: 'Er filteret byttet?', yesLabel: 'Ja, byttet',
+    },
+    petPump: {
+        dueKey: 'cleanDue', resetCap: 'pump_cleaning_reset', Icon: Fan,
+        title: 'Pumpa i kattefontenen må rengjøres', question: 'Er pumpa rengjort?', yesLabel: 'Ja, rengjort',
+    },
+};
+
+const FountainMaintenanceWatcher = ({ device, kind }) => {
+    const { dueKey, resetCap, Icon, title, question, yesLabel } = FOUNTAIN_PROMPTS[kind];
+    const { showToast } = useHomey();
+    const inWindow = usePetWindow();
+    const due = fountainState(device)[dueKey];
+
+    // Dagens dato er nøkkelen, så alle skjermer får samme uten å kjenne tidspunktet telleren gikk ut
+    const { visible, acknowledge, snooze } = useFinishedPrompt({
+        deviceId: `${kind}:${petKey(device)}`,
+        finishedAt: due && inWindow ? new Date().setHours(0, 0, 0, 0) : null,
+        enabled: true,
+        ackKind: kind,
+    });
+
+    // Feiler nullstillingen, blir popupen stående
+    const handleYes = async () => {
+        const resetEntity = device.capabilitiesObj?.[resetCap]?.entity_id;
+        if (resetEntity) {
+            try {
+                await hassAPI.callService('button', 'press', resetEntity);
+            } catch (err) {
+                console.warn('FountainMaintenanceWatcher: nullstilling feilet', resetEntity, err);
+                showToast?.('Kunne ikke nullstille telleren i kattefontenen', 'error');
+                return;
+            }
+        }
+        acknowledge();
+    };
+
+    return (
+        <FinishedPromptOverlay
+            visible={visible}
+            icon={<Icon size={44} strokeWidth={1.8} />}
+            title={title}
+            question={question}
+            yesLabel={yesLabel}
+            onYes={handleYes}
+            onSnooze={(min) => snooze(min)}
+            snoozeMinutes={BLADE_SNOOZE_DEFAULT}
+            snoozeOptions={BLADE_SNOOZE_OPTIONS}
         />
     );
 };
@@ -483,9 +544,9 @@ const FinishedPromptManager = () => {
         (d.capabilitiesObj?.lawn_mower_maintenance || d.capabilitiesObj?.lawn_mower_blade_threshold)
     ) : [];
 
-    // Etterfylling av kattemat og vann: hver sin profil-bryter
+    // Kattemat, vann, filter og pumpe: hver sin profil-bryter
     const feeder = settings?.petFoodPromptEnabled !== false ? findPetDevice(devices, '', isPetFeeder) : null;
-    const fountain = settings?.petWaterPromptEnabled !== false ? findPetDevice(devices, '', isPetFountain) : null;
+    const fountain = findPetDevice(devices, '', isPetFountain);
 
     return (
         <>
@@ -502,7 +563,9 @@ const FinishedPromptManager = () => {
                 <BladeWatcher key={d.id} device={d} />
             ))}
             {feeder && <PetRefillWatcher key={feeder.id} device={feeder} kind="petFood" />}
-            {fountain && <PetRefillWatcher key={fountain.id} device={fountain} kind="petWater" />}
+            {fountain && settings?.petWaterPromptEnabled !== false && <PetRefillWatcher device={fountain} kind="petWater" />}
+            {fountain && settings?.petFilterPromptEnabled !== false && <FountainMaintenanceWatcher device={fountain} kind="petFilter" />}
+            {fountain && settings?.petPumpPromptEnabled !== false && <FountainMaintenanceWatcher device={fountain} kind="petPump" />}
         </>
     );
 };

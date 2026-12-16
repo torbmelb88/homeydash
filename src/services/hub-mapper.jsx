@@ -1542,6 +1542,10 @@ export const applyEntityUpdateToDevice = (device, entityState) => {
                 if (obj.endsWith('_water_level')) addCap('water_level', numOrNull(value), null);
                 else if (obj.endsWith('_filter_life')) addCap('filter_life', numOrNull(value), 'min');
                 else if (obj.endsWith('_pump_cleaning_in')) addCap('pump_cleaning_in', numOrNull(value), 'min');
+            } else if (domain === 'button') {
+                // Nullstiller tellerne (popupene i FinishedPromptManager)
+                if (obj.endsWith('_filter_reset')) addCap('filter_reset', value, null, 'button');
+                else if (obj.endsWith('_pump_cleaning_reset')) addCap('pump_cleaning_reset', value, null, 'button');
             } else if (domain === 'light') {
                 addCap('indicator_light', gone ? null : value === 'on', null, 'boolean');
             }
