@@ -2,11 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useHomey } from '../context/HomeyContext';
 import { storage } from '../services/storage';
 import { hassAPI } from '../services/hass-api';
-import { Utensils, Shirt, WashingMachine, Trash2, Scissors } from 'lucide-react';
+import { Utensils, Shirt, WashingMachine, Trash2, Scissors, Cat, Droplets } from 'lucide-react';
 import FinishedPromptOverlay, { useFinishedPrompt } from './FinishedPromptOverlay';
 import { useApplianceState, findCycleDevice, nativeStateOf } from '../hooks/useApplianceState';
 import { getMachinePopupCfg, parseKeywords } from '../services/popup-settings';
 import useLedAlert from '../hooks/useLedAlert';
+import useRefillNeed from '../hooks/useRefillNeed';
+import { findPetDevice, isPetFeeder, isPetFountain, isFoodEmptyRow, isWaterLowRow, FOOD_REFILL_RULE, WATER_REFILL_RULE, petKey } from '../services/pet';
 
 /**
  * Global overvåker for «dynamiske fliser»: ferdig-popupen («Er den tømt?»)
@@ -350,6 +352,60 @@ const BladeWatcher = ({ device }) => {
     );
 };
 
+// ── Kattemater og kattefontene: etterfylling ───────────────────────────
+// Behovet leses fra HA-historikken (useRefillNeed). «Ja» kvitterer for denne gangen;
+// popupen kommer igjen neste gang det blir tomt. Skjermen skal ikke vekkes om natta.
+const PET_PROMPT_START_HOUR = 7;
+const PET_PROMPT_END_HOUR = 22;
+const PET_SNOOZE_OPTIONS = [30, 60, 180, 720]; // 30 min, 1 t, 3 t, 12 t
+const PET_SNOOZE_DEFAULT = 60;
+
+const PET_PROMPTS = {
+    petFood: {
+        capId: 'alarm_problem', isLow: isFoodEmptyRow, rule: FOOD_REFILL_RULE, Icon: Cat,
+        title: 'Kattemateren er tom for fôr', question: 'Er det fylt på fôr?',
+    },
+    petWater: {
+        capId: 'water_level', isLow: isWaterLowRow, rule: WATER_REFILL_RULE, Icon: Droplets,
+        title: 'Lite vann i kattefontenen', question: 'Er det fylt på vann?',
+    },
+};
+
+const PetRefillWatcher = ({ device, kind }) => {
+    const { capId, isLow, rule, Icon, title, question } = PET_PROMPTS[kind];
+    const since = useRefillNeed(device.capabilitiesObj?.[capId]?.entity_id, isLow, rule);
+
+    // Jevnlig re-render så tidsvinduet (07–22) slår inn/ut uten ny HA-data
+    const [, setTick] = useState(0);
+    useEffect(() => {
+        const iv = setInterval(() => setTick(t => t + 1), 60 * 1000);
+        return () => clearInterval(iv);
+    }, []);
+    const hour = new Date().getHours();
+    const inWindow = hour >= PET_PROMPT_START_HOUR && hour < PET_PROMPT_END_HOUR;
+
+    const { visible, acknowledge, snooze } = useFinishedPrompt({
+        deviceId: `${kind}:${petKey(device)}`,
+        finishedAt: inWindow ? since : null,
+        enabled: true,
+        ackKind: kind,
+    });
+
+    return (
+        <FinishedPromptOverlay
+            visible={visible}
+            icon={<Icon size={44} strokeWidth={1.8} />}
+            title={title}
+            question={question}
+            yesLabel="Ja, fylt på"
+            onYes={acknowledge}
+            onSnooze={(min) => snooze(min)}
+            snoozeMinutes={PET_SNOOZE_DEFAULT}
+            snoozeOptions={PET_SNOOZE_OPTIONS}
+        />
+    );
+};
+
 const FinishedPromptManager = () => {
     const { devices, settings } = useHomey();
 
@@ -427,6 +483,10 @@ const FinishedPromptManager = () => {
         (d.capabilitiesObj?.lawn_mower_maintenance || d.capabilitiesObj?.lawn_mower_blade_threshold)
     ) : [];
 
+    // Etterfylling av kattemat og vann: hver sin profil-bryter
+    const feeder = settings?.petFoodPromptEnabled !== false ? findPetDevice(devices, '', isPetFeeder) : null;
+    const fountain = settings?.petWaterPromptEnabled !== false ? findPetDevice(devices, '', isPetFountain) : null;
+
     return (
         <>
             {appliances.map(({ kind, device: d }) => (
@@ -441,6 +501,8 @@ const FinishedPromptManager = () => {
             {mowers.map(d => (
                 <BladeWatcher key={d.id} device={d} />
             ))}
+            {feeder && <PetRefillWatcher key={feeder.id} device={feeder} kind="petFood" />}
+            {fountain && <PetRefillWatcher key={fountain.id} device={fountain} kind="petWater" />}
         </>
     );
 };

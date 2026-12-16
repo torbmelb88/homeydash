@@ -42,6 +42,9 @@ const SettingsModal = ({ onClose }) => {
     const [productImages, setProductImages] = useState(settings.productImagesEnabled !== false);
     const [wastePrompt, setWastePrompt] = useState(settings.wastePromptEnabled !== false);
     const [bladePrompt, setBladePrompt] = useState(settings.bladePromptEnabled !== false);
+    // Etterfylling av kattemateren og kattefontenen
+    const [petFoodPrompt, setPetFoodPrompt] = useState(settings.petFoodPromptEnabled !== false);
+    const [petWaterPrompt, setPetWaterPrompt] = useState(settings.petWaterPromptEnabled !== false);
     const [gridColumns, setGridColumns] = useState(settings.gridColumns || 'auto');
     const [gridDensity, setGridDensity] = useState(settings.gridDensity || 'normal');
     const [status, setStatus] = useState('');
@@ -95,6 +98,8 @@ const SettingsModal = ({ onClose }) => {
             productImagesEnabled: productImages,
             wastePromptEnabled: wastePrompt,
             bladePromptEnabled: bladePrompt,
+            petFoodPromptEnabled: petFoodPrompt,
+            petWaterPromptEnabled: petWaterPrompt,
             gridColumns,
             gridDensity
         };
@@ -476,6 +481,20 @@ const SettingsModal = ({ onClose }) => {
                                 label="Knivbytte-popup for robotklipper («Er knivene byttet?»)"
                                 checked={bladePrompt}
                                 onChange={setBladePrompt}
+                            />
+                        </div>
+                        <div className="form-group">
+                            <CheckboxRow
+                                label="Kattemat-popup («Er det fylt på fôr?»)"
+                                checked={petFoodPrompt}
+                                onChange={setPetFoodPrompt}
+                            />
+                        </div>
+                        <div className="form-group">
+                            <CheckboxRow
+                                label="Kattefontene-popup («Er det fylt på vann?»)"
+                                checked={petWaterPrompt}
+                                onChange={setPetWaterPrompt}
                             />
                         </div>
                     </div>

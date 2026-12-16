@@ -15,6 +15,8 @@ export const ACK_ENTITY_BY_KIND = {
     washer: 'input_text.global_dashboard_receipt_washer',
     waste: 'input_text.global_dashboard_receipt_waste',
     blades: 'input_text.global_dashboard_receipt_lawn_mower',
+    petFood: 'input_text.global_dashboard_receipt_cat_feeder',
+    petWater: 'input_text.global_dashboard_receipt_cat_fountain',
 };
 
 // Utetemperatur i skyggen (template-hjelper, se OutdoorTempTile)

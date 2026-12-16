@@ -202,6 +202,64 @@ export function feedSummary(feeds, now = Date.now()) {
     };
 }
 
+// ── Etterfylling (popupene i FinishedPromptManager) ─────────────────────
+
+/** Så langt bakover ser popupene etter når behovet oppsto. */
+export const REFILL_HISTORY_MS = 48 * 3600 * 1000;
+const REFILL_WINDOW_MS = 15 * 60 * 1000;
+
+/**
+ * Når varselet starter (samlet lav tid av de siste 15 min) og er over (sammenhengende ok).
+ *
+ * Vann: føleren vipper 0/1 fordi vannflata beveger seg. Med nok vann kom det ingen blaff på tre
+ * døgn, så første melding gjelder. I starten kan det gå over tre timer mellom meldingene
+ * (natt til 16/12-2026: 198 og 209 min) – derfor må det være ok i seks timer før det er over.
+ */
+export const FOOD_REFILL_RULE = { lowMs: 60 * 1000, okMs: 10 * 60 * 1000 };
+export const WATER_REFILL_RULE = { lowMs: 0, okMs: 6 * 3600 * 1000 };
+
+/** Historikkrad → true (må fylles), false (ok) eller null (ukjent). */
+export const isFoodEmptyRow = (row) => {
+    if (BAD_STATES.has(row.s)) return null;
+    if (row.s !== 'on') return false;
+    return (Number(row.a?.fault_code) & 1) === 1 || row.a?.description === 'food_shortages';
+};
+export const isWaterLowRow = (row) => {
+    const n = parseFloat(row.s);
+    if (BAD_STATES.has(row.s) || Number.isNaN(n)) return null;
+    return n <= DEFAULT_PET_SETTINGS.waterLowLevel;
+};
+
+/**
+ * Når det ble behov for etterfylling (ms), eller null når alt er i orden.
+ * Utilgjengelig teller verken som lavt eller ok.
+ */
+export function refillSince(raw, isLow, { lowMs, okMs: okLimit }, start, now = Date.now()) {
+    const rows = rowsOf(raw);
+    let lows = [];    // [fra, til] innenfor vinduet
+    let okMs = 0;
+    let since = null;
+    rows.forEach((row, i) => {
+        const from = Math.max(row.t, start);
+        const to = Math.min(rows[i + 1]?.t ?? now, now);
+        if (to <= from) return;
+        const low = isLow(row);
+        if (low == null) return;
+        if (!low) {
+            okMs += to - from;
+            if (okMs >= okLimit) since = null;
+            return;
+        }
+        okMs = 0;
+        if (since != null) return;
+        lows = lows.filter(([, end]) => end > from - REFILL_WINDOW_MS);
+        const before = lows.reduce((sum, [a, b]) => sum + b - Math.max(a, from - REFILL_WINDOW_MS), 0);
+        const at = from + Math.max(0, lowMs - before);
+        if (at <= to) { since = at; lows = []; } else lows.push([from, to]);
+    });
+    return since;
+}
+
 // ── Tekst ───────────────────────────────────────────────────────────────
 
 export const clockText = (ms) => new Date(ms).toLocaleTimeString('nb-NO', { hour: '2-digit', minute: '2-digit' });

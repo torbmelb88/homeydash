@@ -722,7 +722,7 @@ class HassAPI {
     }
 
     /** `attributes: true` tar med attributtene per rad (`a`) – f.eks. porsjoner på en mate-hendelse. */
-    async getHistory(entityId, startTime, endTime = new Date(), { attributes = false } = {}) {
+    async getHistory(entityId, startTime, endTime = new Date(), { attributes = false, allChanges = false } = {}) {
         const startISO = startTime instanceof Date ? startTime.toISOString() : startTime;
         const endISO = endTime instanceof Date ? endTime.toISOString() : endTime;
 
@@ -731,7 +731,9 @@ class HassAPI {
             start_time: startISO,
             end_time: endISO,
             entity_ids: [entityId],
-            no_attributes: !attributes
+            no_attributes: !attributes,
+            // Standard i HA er bare tilstandsendringer; allChanges tar med rene attributt-endringer
+            ...(allChanges ? { significant_changes_only: false } : {})
         });
     }
 
