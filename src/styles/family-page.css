@@ -542,6 +542,351 @@
   }
 }
 
+/* ── Vaskemaskin og oppvaskmaskin: trykkbar linje + vindu med detaljer (FamilyMachines) ──
+   Linja og vinduets skall (hode, tid igjen, linje, bunn) bruker airfryerens .fp-fryer-*-klasser
+   med blå blyant i stedet for oransje; .fp-mach-* er det som er eget for maskinene. */
+
+.fp-mach-item,
+.fp-mach-popup {
+  --fryer: var(--wb-blue);
+  --fryer-fill: var(--wb-blue);
+  --mach-soft: rgba(58, 110, 165, 0.12);
+}
+
+.fp-mach-item {
+  background: rgba(58, 110, 165, 0.07);
+  transform: rotate(-0.25deg);
+}
+
+.fp-mach-item:hover {
+  background: rgba(58, 110, 165, 0.14);
+}
+
+.fp-mach-popup {
+  width: min(660px, 100%);
+  gap: 16px;
+}
+
+.fp-mach-popup .fp-fryer-bar > div {
+  background: repeating-linear-gradient(115deg, var(--wb-blue) 0 5px, #8fb0d4 5px 8px);
+}
+
+/* «Vasken er ferdig» + «døra er åpnet for tørking» får hver sin linje når de ikke får plass */
+.fp-mach-popup .fp-fryer-progress-row {
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+
+/* Trinnene i kjøringen: sirkler på en blyantstrek */
+
+.fp-mach-steps {
+  display: flex;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fp-mach-step {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+/* Streken fra forrige trinn inn til dette */
+.fp-mach-step + .fp-mach-step::before {
+  content: '';
+  position: absolute;
+  top: 23px;
+  right: 50%;
+  width: 100%;
+  border-top: 2.5px dashed var(--wb-pencil-line);
+}
+
+.fp-mach-step.is-done + .fp-mach-step::before,
+.fp-mach-step.is-skipped + .fp-mach-step.is-done::before,
+.fp-mach-step.is-skipped + .fp-mach-step.is-current::before {
+  border-top-style: solid;
+  border-top-color: var(--wb-pencil-border);
+}
+
+.fp-mach-step-dot {
+  position: relative;
+  z-index: 1;
+  width: 48px;
+  height: 48px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2.5px dashed var(--wb-pencil-line);
+  border-radius: 50%;
+  background: var(--wb-paper);
+  color: var(--wb-pencil-mid);
+}
+
+.fp-mach-step-label {
+  margin-top: 4px;
+  max-width: 100%;
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--wb-pencil-mid);
+}
+
+.fp-mach-step-time {
+  min-height: 20px;
+  font-size: 1.25rem;
+  line-height: 1;
+  color: var(--wb-pencil-mid);
+}
+
+.fp-mach-step.is-done .fp-mach-step-dot {
+  border: 2.5px solid var(--wb-pencil-border);
+  background: var(--wb-pencil-border);
+  color: var(--wb-paper);
+}
+
+.fp-mach-step.is-done .fp-mach-step-label {
+  color: var(--wb-pencil);
+}
+
+.fp-mach-step.is-current .fp-mach-step-dot {
+  border: 3px solid var(--wb-blue);
+  background: #dfe9f3;
+  color: var(--wb-blue);
+  animation: fp-mach-pulse 2.4s ease-out infinite;
+}
+
+.fp-mach-step.is-current .fp-mach-step-label,
+.fp-mach-step.is-current .fp-mach-step-time {
+  color: var(--wb-blue);
+}
+
+.fp-mach-step.is-skipped .fp-mach-step-dot,
+.fp-mach-step.is-skipped .fp-mach-step-label {
+  opacity: 0.55;
+}
+
+@keyframes fp-mach-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(58, 110, 165, 0.45); }
+  70%, 100% { box-shadow: 0 0 0 12px rgba(58, 110, 165, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-mach-step.is-current .fp-mach-step-dot {
+    animation: none;
+  }
+}
+
+/* Program og innstillinger */
+
+.fp-mach-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 12px;
+}
+
+.fp-mach-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 12px 9px;
+  border: 2px solid var(--wb-pencil-line);
+  border-radius: 14px;
+}
+
+.fp-mach-popup[data-kind='washer'] .fp-mach-card--program {
+  grid-column: 1 / -1;
+}
+
+.fp-mach-card-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--wb-pencil-mid);
+}
+
+.fp-mach-card-label svg {
+  flex-shrink: 0;
+}
+
+.fp-mach-card-row {
+  display: flex;
+  flex-wrap: wrap;            /* blir det for trangt, går barene ned på neste linje */
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 2px 8px;
+}
+
+.fp-mach-card-value {
+  font-size: 1.9rem;
+  font-weight: 700;
+  line-height: 1.05;
+  white-space: nowrap;
+}
+
+.fp-mach-card.is-off .fp-mach-card-value {
+  font-size: 1.5rem;
+  line-height: 1.33;
+  color: var(--wb-pencil-mid);
+}
+
+.fp-mach-unit {
+  margin-left: 5px;
+  font-size: 1.25rem;
+  font-weight: 500;
+  color: var(--wb-pencil-mid);
+}
+
+.fp-mach-card-note {
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--wb-blue);
+  white-space: nowrap;
+}
+
+.fp-mach-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 24px;
+  flex-shrink: 0;
+  margin-bottom: 3px;
+}
+
+.fp-mach-bars span {
+  width: 7px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--wb-pencil-line);
+  border-radius: 3px;
+}
+
+.fp-mach-bars span.is-on {
+  border-color: var(--wb-blue);
+  background: var(--wb-blue);
+}
+
+.fp-mach-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  font-size: 1.3rem;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--wb-blue);
+}
+
+.fp-mach-options .is-none {
+  font-weight: 500;
+  color: var(--wb-pencil-mid);
+}
+
+/* Varsler: tomt for vaskemiddel, salt, feil på maskinen */
+
+.fp-mach-warnings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.fp-mach-warn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px;
+  border: 2.5px dashed #c07822;
+  border-radius: 14px;
+  font-size: 1.4rem;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #8a4f12;
+}
+
+.fp-mach-warn svg {
+  flex-shrink: 0;
+}
+
+.fp-mach-warn.is-error {
+  border-color: var(--wb-red);
+  color: var(--wb-red);
+}
+
+/* Tre kort i bredden trenger hele vinduets bredde */
+@media (max-width: 720px) {
+  .fp-mach-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .fp-mach-card--program {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 560px) {
+  /* «Oppvaskmaskinen» skal ikke gå inn i lukkeknappen */
+  .fp-mach-popup .fp-fryer-title {
+    font-size: 1.85rem;
+  }
+
+  .fp-mach-popup .fp-fryer-head {
+    gap: 12px;
+  }
+
+  .fp-mach-card {
+    padding: 7px 10px 8px;
+  }
+
+  .fp-mach-card-value {
+    font-size: 1.65rem;
+  }
+
+  .fp-mach-card.is-off .fp-mach-card-value {
+    font-size: 1.35rem;
+  }
+
+  /* Merkelappen sier hva tallet er – enheten får ikke plass ved siden av barene */
+  .fp-mach-unit {
+    display: none;
+  }
+
+  .fp-mach-bars {
+    gap: 2px;
+    height: 20px;
+  }
+
+  .fp-mach-bars span {
+    width: 5px;
+    border-width: 1px;
+    border-radius: 2px;
+  }
+
+  .fp-mach-step-dot {
+    width: 42px;
+    height: 42px;
+  }
+
+  .fp-mach-step + .fp-mach-step::before {
+    top: 20px;
+  }
+
+  .fp-mach-step-label {
+    font-size: 1.2rem;
+  }
+
+  .fp-mach-step-time {
+    font-size: 1.1rem;
+  }
+}
+
 /* Økonomi-stripe – valgte økonomisensorer fra HA */
 
 .fp-economy-banner {

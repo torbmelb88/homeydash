@@ -3,9 +3,9 @@ import { useHomey } from '../../context/HomeyContext';
 import { Activity, Clock, Thermometer, Bubbles, Flower2 } from 'lucide-react';
 import useIsMobile from '../../hooks/useIsMobile';
 import { getMachinePopupCfg, parseKeywords } from '../../services/popup-settings';
+// Norske navn for HA-integrasjonens rå verdier (Homey leverer egne titler via options)
+import { DOSE_LABELS, WASHER_LABELS, prettify } from '../../services/washer-labels';
 
-// Dosering: hvor mye maskinen bruker per vask (HA-entitetene heter «*_type», men er mengde)
-const DOSE_LABELS = { empty: 'Ingen', low: 'Lav', medium: 'Middels', high: 'Høy' };
 // Doserings-capability → tilhørende «tomt»-varsel
 const CAP_TITLES = { laundry_washer_temperature: 'Temperatur', laundry_washer_speed: 'Sentrifugering', laundry_washer_program: 'Program', laundry_washer_mode: 'Modus', operational_state: 'Status', meter_remaining_time: 'Tid igjen', meter_countdown: 'Nedtelling', measure_power: 'Effekt' };
 const DOSE_LEVEL = { empty: 0, low: 1, medium: 2, high: 3 };
@@ -111,39 +111,6 @@ const DosePicker = ({ Icon, name, value, options, onSelect, onClose }) => (
 
 const DOSE_HOLD_MS = 15000;
 
-
-// Norske navn for HA-integrasjonens rå verdier (Homey leverer egne titler via options).
-const SPIN_LABELS = { none: 'Ingen', very_low: 'Svært lav', low: 'Lav', mid: 'Middels', high: 'Høy', very_high: 'Svært høy', max: 'Maks' };
-const WASHER_LABELS = {
-    operational_state: {
-        standby: 'Standby', weighing: 'Veier', soaking: 'Bløtlegger', washing: 'Vasker', rinsing: 'Skyller',
-        spinning: 'Sentrifugerer', drying: 'Tørker', cooling: 'Kjøler ned', under_delay_start: 'Utsatt start',
-        done: 'Ferdig', updating: 'Oppdaterer', aftercare: 'Etterbehandling', waiting_for_aftercare: 'Venter',
-        steam_caring: 'Damp', descaling: 'Avkalker', cloth_ready: 'Ferdig', waiting_for_drying: 'Venter på tørking',
-        pre_heating: 'Forvarmer', pre_heat_complete: 'Forvarmet', in_care: 'Pleie',
-    },
-    laundry_washer_program: {
-        standard: 'Standard', quick: 'Hurtig', sanitize: 'Hygiene', wool: 'Ull', air_refresh: 'Oppfriskning',
-        custom: 'Egendefinert', bedding: 'Sengetøy', down: 'Dun', silk: 'Silke', rinse_and_spin: 'Skyll og sentrifuger',
-        spin: 'Sentrifugering', baby_care: 'Babytøy', anti_allergen: 'Antiallergi', sportswear: 'Sportstøy',
-        night: 'Natt', new_clothes: 'Nye klær', shirts: 'Skjorter', synthetics: 'Syntetisk', underwear: 'Undertøy',
-        gentle: 'Skånsom', intensive: 'Intensiv', cotton_linen: 'Bomull/lin', boiling_wash: 'Kokevask',
-        soaking: 'Bløtlegging', socks: 'Sokker', towels: 'Håndklær', anti_mite: 'Antimidd', twenty_c: '20 °C',
-        t_shirts: 'T-skjorter', stain_removal: 'Flekkfjerning', mixing: 'Blandet', bath_towel: 'Badehåndklær',
-        jeans: 'Jeans', outdoors: 'Turtøy', timed_drying: 'Tidsstyrt tørking', outdoor_jackets: 'Turjakker',
-        sport_shoes: 'Joggesko', steam_care: 'Damp', descaling: 'Avkalking', deep_self_clean: 'Trommelrens',
-        pet_care: 'Kjæledyr',
-    },
-    laundry_washer_temperature: { normal: 'Normal', low: 'Lav', medium: 'Middels', high: 'Høy', max: 'Maks', twenty_c: '20 °C', ninety_c: '90 °C' },
-    laundry_washer_speed: SPIN_LABELS,
-    laundry_washer_mode: { wash: 'Vask', wash_and_dry: 'Vask og tørk', dry: 'Tørk', treatment: 'Pleie' },
-};
-// Ukjent snake_case-verdi («small_things») → «Small things»
-const prettify = (v) => {
-    const t = String(v).replace(/_/g, ' ');
-    return t.charAt(0).toUpperCase() + t.slice(1);
-};
-
 const WashingMachineTile = ({ tile, device, expanded = false }) => {
     const { api, settings: globalSettings } = useHomey();
     const isMobile = useIsMobile();
@@ -200,6 +167,7 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
     const mode = getCapDisplayValue('laundry_washer_mode');
     const temperature = getCapDisplayValue('laundry_washer_temperature');
     const spinSpeed = getCapDisplayValue('laundry_washer_speed');
+    const spinParts = /^(\d+)\s*(o\/min)$/.exec(String(spinSpeed ?? ''));
 
     // Logic for "active" state
     // Check both raw value and resolved text for "inactive" keywords
@@ -312,10 +280,11 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
             overflow: 'hidden'
         }}>
             {/* Top "Control Panel" */}
-            <div style={{
+            <div className={expanded ? undefined : 'wm-topbar'} style={{
                 display: 'flex',
                 justifyContent: expanded ? 'center' : 'space-between',
                 alignItems: 'center',
+                gap: '6px', // luft mellom teksten og statuslampa
                 marginBottom: '10px',
                 background: 'rgba(0,0,0,0.2)',
                 padding: expanded ? '6px 16px' : '4px 8px', // More padding when expanded
@@ -345,7 +314,8 @@ const WashingMachineTile = ({ tile, device, expanded = false }) => {
                     {spinSpeed && (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '1px' }}>
                             <Activity size={9} />
-                            <span>{spinSpeed}</span>
+                            {/* «o/min» skjules på smal flis (washer.css) */}
+                            <span>{spinParts ? <>{spinParts[1]}<span className="wm-unit"> {spinParts[2]}</span></> : spinSpeed}</span>
                         </div>
                     )}
                 </div>

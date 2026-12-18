@@ -1,5 +1,17 @@
 /* Vaskemaskin-flis: beholdere (vaskemiddel/tøymykner) og dosering i trommelen */
 
+/* ── Topplinja i kompakt flis ──────────────────────────────── */
+/* Flis på én kolonne har ikke plass til «o/min» – tallet står igjen ved siden av ikonet */
+.wm-topbar {
+    container-type: inline-size;
+}
+
+@container (max-width: 170px) {
+    .wm-topbar .wm-unit {
+        display: none;
+    }
+}
+
 /* ── Beholdere ─────────────────────────────────────────────── */
 .wm-tanks {
     display: flex;

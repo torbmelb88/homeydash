@@ -13,6 +13,8 @@ import { storage } from '../services/storage';
 import { ECONOMY_ENTITY_PREFIX } from '../services/ha-entities';
 import FamilyShoppingApp from './FamilyShoppingApp';
 import { readAirfryer, AirfryerBannerItem, AirfryerPopup } from './FamilyAirfryer';
+import { MachineBannerItem, MachinePopup } from './FamilyMachines';
+import { WASHER_INACTIVE_KEYWORDS, hasMachineDetails, dishDoorDrying } from '../services/machine-cycle';
 import '../styles/family-page.css';
 
 // Credentials and settings stored separately from pages array so they sync
@@ -1698,13 +1700,6 @@ const formatApplianceRemaining = (min) => {
   return h > 0 ? `≈ ${h} t ${m % 60} min igjen` : `≈ ${m} min igjen`;
 };
 
-// Samme aktiv/inaktiv-vokabular som WasherWatcher i FinishedPromptManager
-const WASHER_INACTIVE_KEYWORDS = [
-  'idle', 'off', 'standby', 'inactive', 'end', 'done', 'finished',
-  'ferdig', 'completed', 'stopped', 'pause', 'paused', '0',
-  'unavailable', 'unknown',
-];
-
 // washdata_state-tilstander som betyr at et program pågår (delay_wait er
 // bevisst utelatt — maskinen har ikke startet enda)
 const APPLIANCE_RUNNING_STATES = { running: 'kjører', paused: 'er på pause' };
@@ -1731,11 +1726,17 @@ function getRunningAppliances(devices) {
   });
   Object.entries(byKind).forEach(([kind, d]) => {
     const state = String(d.capabilitiesObj?.washdata_state?.value || '').toLowerCase();
-    const statusText = APPLIANCE_RUNNING_STATES[state];
+    let statusText = APPLIANCE_RUNNING_STATES[state];
     if (!statusText) return;
-    const rem = parseFloat(d.capabilitiesObj?.washdata_time_remaining?.value);
+    let rem = parseFloat(d.capabilitiesObj?.washdata_time_remaining?.value);
+    // Vasken er ferdig og døra har åpnet seg: maskinen melder «kjører» med ett minutt igjen i
+    // flere minutter til
+    if (state === 'running' && dishDoorDrying(d.capabilitiesObj?.washdata_phase?.value)) {
+      statusText = 'tørker med åpen dør';
+      rem = NaN;
+    }
     const meta = APPLIANCE_KIND_META[kind] || APPLIANCE_KIND_META.dishwasher;
-    out.push({ id: d.id, ...meta, statusText, remaining: isNaN(rem) ? null : rem });
+    out.push({ id: d.id, kind, device: d, ...meta, statusText, remaining: isNaN(rem) ? null : rem });
   });
 
   // Vaskemaskin: laundry-composite med operational_state (samme filter som
@@ -1747,15 +1748,19 @@ function getRunningAppliances(devices) {
     const timeCap = ['meter_remaining_time', 'meter_countdown', 'time_remaining', 'sensor_remaining_time', 'remaining_time']
       .find(c => d.capabilities.includes(c));
     const rem = timeCap ? parseFloat(d.capabilitiesObj[timeCap]?.value) : NaN;
-    out.push({ id: d.id, icon: WashingMachine, name: 'Vaskemaskinen', statusText: 'kjører', remaining: isNaN(rem) ? null : rem });
+    out.push({ id: d.id, kind: 'washer', device: d, icon: WashingMachine, name: 'Vaskemaskinen', statusText: 'kjører', remaining: isNaN(rem) ? null : rem });
   });
 
   return out;
 }
 
+// Maskinene som har et vindu med detaljer (FamilyMachines)
+const MACHINE_DETAIL_KINDS = ['washer', 'dishwasher'];
+
 function ApplianceBanner({ devices, disabled }) {
   const { showToast } = useHomey();
   const [fryerOpen, setFryerOpen] = useState(false);
+  const [machineOpen, setMachineOpen] = useState(null); // { kind, id }
   // Klokkeslett og «min er gått» skal følge med selv om ingenting endrer seg i huset
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -1766,10 +1771,14 @@ function ApplianceBanner({ devices, disabled }) {
   const running = getRunningAppliances(devices || []);
   const fryer = readAirfryer();
   const showFryer = !!fryer?.visible;
-  // Vinduet blir stående til det lukkes, også om airfryeren blir ferdig imens
-  const popup = fryerOpen && fryer && !disabled
-    ? <AirfryerPopup fryer={fryer} onClose={() => setFryerOpen(false)} onError={msg => showToast?.(msg, 'error')} />
-    : null;
+  // Vinduet blir stående til det lukkes, også om airfryeren eller maskinen blir ferdig imens
+  const machineDevice = machineOpen && !disabled ? (devices || []).find(d => d.id === machineOpen.id) : null;
+  let popup = null;
+  if (fryerOpen && fryer && !disabled) {
+    popup = <AirfryerPopup fryer={fryer} onClose={() => setFryerOpen(false)} onError={msg => showToast?.(msg, 'error')} />;
+  } else if (machineDevice) {
+    popup = <MachinePopup key={machineDevice.id} kind={machineOpen.kind} device={machineDevice} devices={devices || []} onClose={() => setMachineOpen(null)} />;
+  }
 
   if (!running.length && !showFryer) return popup;
 
@@ -1778,6 +1787,14 @@ function ApplianceBanner({ devices, disabled }) {
       {running.map(a => {
         const Icon = a.icon;
         const remaining = a.remaining != null ? formatApplianceRemaining(a.remaining) : null;
+        if (MACHINE_DETAIL_KINDS.includes(a.kind) && hasMachineDetails(a.device)) {
+          return (
+            <MachineBannerItem
+              key={a.id} kind={a.kind} icon={Icon} name={a.name} statusText={a.statusText} remaining={remaining}
+              onOpen={() => !disabled && setMachineOpen({ kind: a.kind, id: a.id })}
+            />
+          );
+        }
         return (
           <span key={a.id} className="fp-appliance-banner-item">
             <Icon size={20} style={{ flexShrink: 0 }} />
